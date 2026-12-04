@@ -15,7 +15,7 @@ Non-destructive · Clean semi-transparent menu · Instant safe rollback
   <a href="#sponsor"><img src="https://img.shields.io/badge/Sponsor-Token%20Support-ff69b4?style=flat-square&logo=githubsponsors&logoColor=white" height="20" alt="Sponsor"></a>
 </p>
 
-**English** · [简体中文](README.md) · [Tiếng Việt](README.vi.md)
+**English** · [Simplified Chinese](README.zh-CN.md) · [Tiếng Việt](README.vi.md)
 
 [Key Features](#-key-features) · [For AI Agents](#-if-you-are-an-ai-agent-start-here) · [User Guide](#-user-guide) · [Feature Roadmap](#-feature-roadmap) · [Safety](#-safety--recovery) · [Developer Guide](#️-installation--developer-guide) · [Community](#-community) · [Sponsor](#sponsor) · [Acknowledgments](#-acknowledgments)
 
@@ -79,11 +79,11 @@ Non-destructive · Clean semi-transparent menu · Instant safe rollback
    /ZVP/
    /PRIVATE/SONY/PRO/LUT/
    ```
-2. Open the **Filter (滤镜)** tab in the plugin menu and tap the **SD Import icon** on the far right of the top bar to scan, validate, and hot-load custom `.zplook` bundles, or switch between **内置默认 (56 looks)**, **内置富士12 (12 looks)**, and **内置阿莱10 (10 looks)** at the bottom of the list anytime.
+2. Open the **Filter** tab in the plugin menu and tap the **SD Import icon** on the far right of the top bar to scan, validate, and hot-load custom `.zplook` bundles, or switch between **Built-in Default (56 looks)**, **Built-in Fuji 12 (12 looks)**, and **Built-in ARRI 10 (10 looks)** at the bottom of the list anytime.
 
 ### 4. Native Stock Menu & Fn Touch Control
 - Whenever the plugin overlay is hidden, you can directly touch and swipe the stock **MENU** (tabs, page dots, horizontal swipe paging, rows, level-2 popups) and **Fn** 2×6 quick tiles.
-- You can toggle **原厂菜单/Fn触控 (Native Menu/Fn Touch)** on or off anytime inside **Settings (设置)**.
+- You can toggle **Native Menu/Fn Touch** on or off anytime inside **Settings**.
 
 ### 5. Included Lens Test Charts & Color Calibration Targets (`tools/`)
 Four ready-to-use test and calibration images are included directly under [`tools/`](tools/) so you can use them right away without generating them yourself:
@@ -98,21 +98,21 @@ Four ready-to-use test and calibration images are included directly under [`tool
 
 ## 📋 Feature Roadmap
 
-The main menu currently contains **10 entries**, with **Super Burst (`超级连拍`)** planned next alongside existing film color, sound, framing, calibration, zoom lever, oversampling, Open Gate, and touch features:
+The main menu currently contains **10 entries**, with **Super Burst** planned next alongside existing film color, sound, framing, calibration, zoom lever, oversampling, Open Gate, and touch features:
 
 | # | Menu Entry | Status | Description |
 | :---: | :--- | :---: | :--- |
-| 1 | **Filter (`滤镜`)** | ✅ Ready | In-memory color pipeline: 56-look Default + 12-look Fuji + 10-look ARRI built-ins, 9-axis tuning, Palette/WB pad, SD `.zplook` hot-import |
-| 2 | **Shutter Sound (`快门音`)** | ✅ Ready | 2 built-in presets, SD WAV, per-frame burst trigger, and shooting mini widget |
-| 3 | **Aspect Ratio (`比例`)** | ✅ Ready | 12 framing ratio masks, adjustable opacity, and rule-of-thirds guides |
-| 4 | **Oversampling (`超采`)** | ✅ Ready | 4.9K oversampling modes: 1080p `8-bit/10-bit 422 (100M/150M/200M)` and 4K `8-bit 420 (150M)` with popup selector, RAM-only patch (**in-camera playback preview currently supports 8-bit 4:2:0 only; 4:2:2 requires PC playback**) |
-| 5 | **Open Gate (`片门`)** | ✅ Ready | 3:2 Open Gate modes: `5.1K / 4.1K True 3:2` and full-FOV `1.00×` 2K `24p` / `25/30p` (RAM-only patch) |
-| 6 | **Color Cal (`校色`)** | ✅ Ready | 11-bit LCD-only display calibration (per-brightness tone curves, native brightness control, 8 axes, 5 presets, one-tap compare, `.data` source patching) |
-| 7 | **Zoom Lever (`拨杆`)** | ✅ Ready | 11 custom actions mapped independently to W/T zoom lever ends (stock playback zoom preserved) |
+| 1 | **Filter (`Filter`)** | ✅ Ready | In-memory color pipeline: 56-look Default + 12-look Fuji + 10-look ARRI built-ins, 9-axis tuning, Palette/WB pad, SD `.zplook` hot-import |
+| 2 | **Shutter Sound** | ✅ Ready | 2 built-in presets, SD WAV, per-frame burst trigger, and shooting mini widget |
+| 3 | **Aspect Ratio** | ✅ Ready | 12 framing ratio masks, adjustable opacity, and rule-of-thirds guides |
+| 4 | **Oversampling** | ✅ Ready | 4.9K oversampling modes: 1080p `8-bit/10-bit 422 (100M/150M/200M)` and 4K `8-bit 420 (150M)` with popup selector, RAM-only patch (**in-camera playback preview currently supports 8-bit 4:2:0 only; 4:2:2 requires PC playback**) |
+| 5 | **Open Gate** | ✅ Ready | 3:2 Open Gate modes: `5.1K / 4.1K True 3:2` and full-FOV `1.00×` 2K `24p` / `25/30p` (RAM-only patch) |
+| 6 | **Color Calibration** | ✅ Ready | 11-bit LCD-only display calibration (per-brightness tone curves, native brightness control, 8 axes, 5 presets, one-tap compare, `.data` source patching) |
+| 7 | **Zoom Lever** | ✅ Ready | 11 custom actions mapped independently to W/T zoom lever ends (stock playback zoom preserved) |
 | 8 | **2K cRAW (`cRAW`)** | 🧪 Experimental | Experimental 2K in-memory cRAW test controls and telemetry |
-| 9 | **USB Rec (`外录`)** | 🚧 Planned | Reserved menu slot; coming in a future update |
-| 10 | **Settings (`设置`)** | ✅ Ready | 5GHz Wi-Fi toggle (China Auto), C1 trigger mode, 180° flip adaptation, Native Menu/Fn touch toggle, and full safe reset |
-| — | **Super Burst (`超级连拍`)** | 🚧 Planned | High-speed continuous burst feature; in planning & development (roadmap item) |
+| 9 | **USB Recording** | 🚧 Planned | Reserved menu slot; coming in a future update |
+| 10 | **Settings** | ✅ Ready | 5GHz Wi-Fi toggle (China Auto), C1 trigger mode, 180° flip adaptation, Native Menu/Fn touch toggle, and full safe reset |
+| — | **Super Burst (`Super Burst`)** | 🚧 Planned | High-speed continuous burst feature; in planning & development (roadmap item) |
 
 ---
 
@@ -136,7 +136,7 @@ Safety and reversibility come first. You can return to 100% stock camera behavio
 > [!WARNING]
 > **Important USB Driver & On-Camera Prompt Notice (Windows)**:
 > 1. **Install `libusbK` for Both USB PIDs via Zadig**: Download [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe), set the camera USB Connection to **Mass Storage** (if stuck in MTP / PC Remote `0x0994`, switch back to Mass Storage first), enable `Options -> List All Devices` in Zadig, and install **`libusbK`** for both the Mass Storage PID (**`054C:0D95`**) and the Sony Service Mode PID (**`054C:0336`**).
-> 2. **Do NOT Unplug the Cable**: When connecting USB or communicating with the camera, seeing **"Check the connected device"** / **「请检查所连接的设备」** on the camera screen is **completely normal — NEVER unplug the USB cable**. Keep it connected and proceed.
+> 2. **Do NOT Unplug the Cable**: When connecting USB or communicating with the camera, seeing **"Check the connected device"** / **「Check the connected device」** on the camera screen is **completely normal — NEVER unplug the USB cable**. Keep it connected and proceed.
 > 3. **Firmware `2.01 / 2.02 / 2.03` Compatible**: Staging and probe commands use the Jiritsu (`/tmp/jiritsu/`) staging channel rather than `0xff01 FileControl` (disabled on `2.03`) and do not rely on on-camera `od`.
 
 <details>
