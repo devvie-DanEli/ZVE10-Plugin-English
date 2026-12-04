@@ -147,7 +147,7 @@ Safety and reversibility come first. You can return to 100% stock camera behavio
 ### 1. Prerequisites
 - **Direct Camera Loading (No Compiler Needed)**: Install [`uv`](https://docs.astral.sh/uv/) and clone with `--recursive` (or run `git submodule update --init third_party/camtool third_party/pmca`) to fetch the bundled USB debugger and auth layer, then push either prebuilt binary:
   - **English Lightweight Build**: [`prebuilt/libzve10plugin-en.so`](prebuilt/libzve10plugin-en.so) (strips CJK glyph bitmaps, compact footprint)
-  - **Simplified Chinese Build (Default)**: [`prebuilt/libzve10plugin.so`](prebuilt/libzve10plugin.so)
+  - **Simplified Chinese Build**: [`prebuilt/libzve10plugin.so`](prebuilt/libzve10plugin.so)
 - **Building from Source (Optional)**:
   - Host tests: Linux / WSL2 (`cmake`, `gcc`)
   - ARM cross-build: `arm-linux-gnueabi-gcc` / `arm-linux-gnueabi-g++`
@@ -167,8 +167,8 @@ ctest --test-dir build-host --output-on-failure
 cmake -S . -B build-arm-en -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_EN=ON
 cmake --build build-arm-en -j
 
-# Or Chinese build:
-cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake
+# Simplified Chinese build:
+cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_EN=OFF
 cmake --build build-arm -j
 ```
 ```powershell
@@ -181,10 +181,10 @@ uv run --with pillow python tools/gen_zh_font.py
 ```
 
 The Vietnamese UI is a source build. Configure a separate directory with
-`-DZVP_LANG_VI=ON` with `ZVP_LANG_EN` disabled.
+`-DZVP_LANG_VI=ON -DZVP_LANG_EN=OFF`.
 
 ```bash
-cmake -S . -B build-arm-vi -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_VI=ON
+cmake -S . -B build-arm-vi -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_VI=ON -DZVP_LANG_EN=OFF
 cmake --build build-arm-vi -j
 ```
 
