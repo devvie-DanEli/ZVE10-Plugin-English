@@ -343,14 +343,14 @@ def stage_pull_bytes(remote_path: str) -> bytes:
 
     res_cp = run_cam(["sh", f"test -f {q_remote} && cp {q_remote} {q_stage}"], timeout=40.0)
     if res_cp.returncode != 0:
-        raise RuntimeError(f"远端复制 {remote_path} 失败:\n{res_cp.stdout}\n{res_cp.stderr}".strip())
+        raise RuntimeError(f"Remote copy to {remote_path} failed:\n{res_cp.stdout}\n{res_cp.stderr}".strip())
 
     fd, local_tmp = tempfile.mkstemp(prefix="zvp_pull_", suffix=".bin")
     os.close(fd)
     try:
         res_get = run_cam(["get", stage_remote, local_tmp], timeout=60.0)
         if res_get.returncode != 0:
-            raise RuntimeError(f"拉取 {stage_remote} 失败:\n{res_get.stdout}\n{res_get.stderr}".strip())
+            raise RuntimeError(f"Download from {stage_remote} failed:\n{res_get.stdout}\n{res_get.stderr}".strip())
         with open(local_tmp, "rb") as f:
             return f.read()
     finally:
@@ -372,14 +372,14 @@ def probe_firmware_target_bytes() -> dict[str, object]:
     )
     res_dd = run_cam(["sh", slice_cmd], timeout=40.0)
     if res_dd.returncode != 0:
-        raise RuntimeError(f"采集固件关键字节切片失败:\n{res_dd.stdout}\n{res_dd.stderr}".strip())
+        raise RuntimeError(f"Failed to capture the firmware signature slice:\n{res_dd.stdout}\n{res_dd.stderr}".strip())
 
     fd, local_tmp = tempfile.mkstemp(prefix="zvp_slices_", suffix=".bin")
     os.close(fd)
     try:
         res_get = run_cam(["get", stage_remote, local_tmp], timeout=40.0)
         if res_get.returncode != 0:
-            raise RuntimeError(f"读取切片失败:\n{res_get.stdout}\n{res_get.stderr}".strip())
+            raise RuntimeError(f"Failed to read the firmware signature slice:\n{res_get.stdout}\n{res_get.stderr}".strip())
         with open(local_tmp, "rb") as f:
             raw = f.read()
         return parse_firmware_probe_slices(raw)
@@ -421,12 +421,12 @@ def run_verify_abi(so_path: str) -> int:
 
 
 def cmd_check() -> int:
-    print("[1/3] 检查相机 USB / Jiritsu / Shell 通道状态...")
+    print("[1/3] Checking camera USB / Jiritsu / shell channel status...")
     try:
         res_info = run_cam(["info"], timeout=35.0)
         res_sh = run_cam(["sh", "echo ZVP_CAM_OK; uname -a"], timeout=35.0)
     except Exception as exc:
-        print(f"[失败] 调用 cam.py 异常: {exc}")
+        print(f"[ERROR] cam.py call failed: {exc}")
         print_usb_diagnostics(str(exc))
         return 1
 
@@ -447,9 +447,9 @@ def cmd_check() -> int:
         if not os.path.isfile(os.path.join(cam_dir, "backup", name))
     ]
     if missing_bins:
-        print(f"[提示] 未检测到 camtool 完整分区镜像备份 ({', '.join(missing_bins)})；不影响插件检测与 /setting/kemco.txt 独立备份，但建议有条件时运行 cam.py backup。")
+        print(f"[NOTE] No full camtool partition backup was found ({', '.join(missing_bins)}). This does not block plugin checks or the separate /setting/kemco.txt backup; run cam.py backup when practical.")
 
-    print("\n[2/3] 读取运行期进程映射、启动参数与关键目录状态 (只读)...")
+    print("\n[2/3] Reading runtime process mappings, startup arguments, and key directory state (read-only)...")
     probe_sh = (
         "PID=$(pidof im.elf || ps | awk '/im\\.elf/{print $1; exit}'); "
         "echo IM_PID=$PID; "
@@ -483,15 +483,15 @@ def cmd_check() -> int:
             kemco_mode = line.split("=", 2)[-1].strip() if "warm.mode=" in line else None
 
     if cmdline_mode == "2" or kemco_mode == "2":
-        print("\n[重要提示] 检测到当前相机配置/运行在 warm.mode=2（暖启动镜像模式）！")
-        print("           此模式下每次开关机内核会跳过 bootin.elf，导致重启后无法自动加载 /setting/mode/preload。")
-        print("           如需开机约 1 秒持久生效插件，可执行: uv run python tools/probe_zve10_runtime.py --enable-coldboot")
+        print("\n[IMPORTANT] The camera is configured to use warm.mode=2 (warm-boot snapshot mode).")
+        print("           In this mode, the kernel skips bootin.elf on power cycles, so /setting/mode/preload may not be loaded automatically after a reboot.")
+        print("           To enable persistent plugin loading at boot, run: uv run python tools/probe_zve10_runtime.py --enable-coldboot")
 
-    print("\n[3/3] 校验目标固件库关键偏移字节 (通过 Jiritsu 切片，不依赖 od)...")
+    print("\n[3/3] Verifying key firmware-library bytes through Jiritsu slices (no od dependency)...")
     try:
         slices = probe_firmware_target_bytes()
     except Exception as exc:
-        print(f"[警告] 目标固件库字节校验未能完成: {exc}")
+        print(f"[WARNING] Could not complete the firmware-library byte check: {exc}")
         return 1
 
     net_tag = "OK" if slices["net_ok"] else "MISMATCH"
@@ -499,13 +499,13 @@ def cmd_check() -> int:
     print(f"  libNetService.so @ {NETSVC_EXPECT_OFFSET}: [{slices['net_hex']}]  (expect 90 b5 95 b0) -> {net_tag}")
     print(f"  CautionConfig.so @ {CAUTION_EXPECT_OFFSET}: [{slices['caution_hex']}]           (expect 20)          -> {cau_tag}")
     if not (slices["net_ok"] and slices["caution_ok"]):
-        print("[警告] 检测到部分字节与 2.01/2.02/2.03 预期不一致，请谨慎操作并反馈机型版本！")
+        print("[WARNING] Some bytes do not match the expected 2.01/2.02/2.03 signatures. Proceed cautiously and report the camera model and firmware version.")
         return 1
     return 0
 
 
 def cmd_preload_status() -> int:
-    print("查询当前 preload、warm.mode 与开机看门狗状态 (只读)...")
+    print("Checking current preload, warm.mode, and boot watchdog status (read-only)...")
     status_sh = (
         "echo dmode=$(cat /setting/mode/dmode 2>/dev/null || echo NONE); "
         "echo preload=$(cat /setting/mode/preload 2>/dev/null || echo NONE); "
@@ -533,7 +533,7 @@ def cmd_preload_status() -> int:
                 f"version={bg['version']}, fail_count={bg['fail_count']}, trip_count={bg['trip_count']}"
             )
     except Exception:
-        print("boot_guard: 无文件（健康未触发看门狗或已清理）")
+        print("boot_guard: no file (watchdog has not tripped or the file was cleared)")
     return 0
 
 
@@ -572,7 +572,7 @@ def cleanup_remote_artifacts(clear_unmapped_target: bool = True) -> subprocess.C
     """清理相机端历史旧插件、临时残留与所有插件日志。"""
     res = run_cam(["sh", _build_remote_cleanup_cmd(clear_unmapped_target=clear_unmapped_target)], timeout=30.0)
     if res.returncode != 0:
-        raise RuntimeError(f"机端清理旧文件/日志失败:\n{res.stdout}\n{res.stderr}".strip())
+        raise RuntimeError(f"Camera cleanup of stale files/logs failed:\n{res.stdout}\n{res.stderr}".strip())
     return res
 
 
@@ -581,54 +581,54 @@ def cleanup_remote_logs() -> subprocess.CompletedProcess:
     paths = " ".join(shlex.quote(p) for p in REMOTE_LOG_PATHS)
     res = run_cam(["sh", f"rm -f {paths}; sync"], timeout=20.0)
     if res.returncode != 0:
-        raise RuntimeError(f"清理机端日志失败:\n{res.stdout}\n{res.stderr}".strip())
+        raise RuntimeError(f"Failed to clear camera-side logs:\n{res.stdout}\n{res.stderr}".strip())
     return res
 
 
 def cmd_clean() -> int:
-    print("正在清理机端旧版插件、中转残留与历史日志...")
+    print("Cleaning stale plugin files, transfer leftovers, and old logs on the camera...")
     try:
         res = cleanup_remote_artifacts(clear_unmapped_target=True)
     except Exception as exc:
-        print(f"[失败] 清理失败: {exc}")
+        print(f"[ERROR] Cleanup failed: {exc}")
         print_usb_diagnostics(str(exc))
         return 1
     out = res.stdout.strip()
     if out:
         print(out)
-    print("[成功] 机端旧文件与日志清理完成。")
+    print("[OK] Stale camera files and logs have been cleaned.")
     return 0
 
 
 def cmd_stage_tmp(so_path: str) -> int:
     if not os.path.exists(so_path):
-        print(f"错误: 找不到目标共享库 {so_path}")
+        print(f"ERROR: Plugin shared library not found: {so_path}")
         return 1
     abi_rc = run_verify_abi(so_path)
     if abi_rc != 0:
-        print("[失败] 本地共享库未通过 ELF/ABI 校验，已终止上传。")
+        print("[ERROR] The local shared library failed ELF/ABI validation. Upload aborted.")
         return abi_rc
 
     with open(so_path, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     try:
-        print("[1/3] 推送前Clean stale plugin files, transfer leftovers, and old logs on the camera...")
+        print("[1/3] Cleaning stale plugin files, temporary transfer files, and old logs before staging...")
         clean_res = cleanup_remote_artifacts(clear_unmapped_target=True)
         for ln in clean_res.stdout.splitlines():
             ln_s = ln.strip()
             if ln_s and not ln_s.startswith("[exit="):
                 print(f"      {ln_s}")
 
-        print(f"[2/3] 通过 Jiritsu (/tmp/jiritsu 中转) 上传 {so_path} ({os.path.getsize(so_path)} B, sha256={sha[:16]}...) -> {REMOTE_TMP_SO} ...")
+        print(f"[2/3] Uploading through Jiritsu (/tmp/jiritsu staging path): {so_path} ({os.path.getsize(so_path)} B, sha256={sha[:16]}...) -> {REMOTE_TMP_SO} ...")
         stage_push_file(so_path, REMOTE_TMP_SO, file_mode="0755")
 
-        print("[3/3] 落位完成，二次清空全部插件日志以防推送窗口旧日志残留...")
+        print("[3/3] Placement complete. Clearing plugin logs again to remove any stale entries from the staging window...")
         cleanup_remote_logs()
     except Exception as exc:
-        print(f"[失败] 清理或上传失败: {exc}")
+        print(f"[ERROR] Cleanup or upload failed: {exc}")
         print_usb_diagnostics(str(exc))
         return 1
-    print(f"[成功] 已清理旧文件与日志并安全写入 {REMOTE_TMP_SO}。")
+    print(f"[OK] Stale files and logs were cleaned, and the plugin was safely written to {REMOTE_TMP_SO}。")
     return 0
 
 
@@ -637,15 +637,15 @@ def cmd_logs() -> int:
     out = res.stdout.strip()
     print(out)
     if "NO_LOG" in out:
-        print("\n[提示] 尚未生成 /log/zve10plugin.log，常见原因：")
-        print("  1) 相机仍处于 warm.mode=2 暖启动（请运行 --check 查看是否需 --enable-coldboot）")
-        print("  2) SD 卡未插入或卡内存在 ZVP_OFF / ZVP_UNINSTALL 文件")
-        print("  3) 尚未执行 --enable-preload 并 --reboot")
+        print("\n[NOTE] /log/zve10plugin.log has not been created yet. Common causes:")
+        print("  1) The camera is still in warm.mode=2 warm-boot mode (run --check to see whether --enable-coldboot is needed)")
+        print("  2) No SD card is inserted, or the card contains a ZVP_OFF / ZVP_UNINSTALL file")
+        print("  3) --enable-preload and --reboot have not been run")
     return res.returncode
 
 
 def cmd_enable_preload() -> int:
-    print(f"启用原生 preload 引导 (change_mode.sh p {REMOTE_PRELOAD_VAL})...")
+    print(f"Enabling the native preload hook (change_mode.sh p {REMOTE_PRELOAD_VAL})...")
     res = run_cam(["sh", f"change_mode.sh p {REMOTE_PRELOAD_VAL}"], timeout=40.0)
     print(res.stdout.strip())
     if res.returncode != 0:
@@ -658,16 +658,16 @@ def cmd_enable_preload() -> int:
     )
     print(verify.stdout.strip())
     if "warm.mode=2" in verify.stdout:
-        print("\n[注意] 已启用 /setting/mode/preload，但当前 /setting/kemco.txt 为 warm.mode=2。")
-        print("       零售机 2.02/2.03 暖启动会跳过 bootin.elf；如需重启持久生效请执行:")
+        print("\n[NOTE] /setting/mode/preload is enabled, but /setting/kemco.txt currently has warm.mode=2.")
+        print("       Retail firmware 2.02/2.03 warm boot skips bootin.elf. To keep the plugin active after reboots, run:")
         print("       uv run python tools/probe_zve10_runtime.py --enable-coldboot")
     else:
-        print("下一步请执行 --reboot Reboot the camera使插件生效。")
+        print("Run --reboot next to restart the camera and activate the plugin.")
     return 0
 
 
 def cmd_disable_preload() -> int:
-    print("恢复原厂默认启动模式 (change_mode.sh 3) 并清空 preload...")
+    print("Restoring the stock boot mode (change_mode.sh 3) and clearing preload...")
     res = run_cam(
         ["sh", "change_mode.sh 3; echo -n > /setting/mode/preload; sync; echo dmode=$(cat /setting/mode/dmode 2>/dev/null); echo preload=$(cat /setting/mode/preload 2>/dev/null)"],
         timeout=40.0,
@@ -676,34 +676,34 @@ def cmd_disable_preload() -> int:
     if res.returncode != 0:
         print(res.stderr)
     else:
-        print("已取消 preload 注入，--reboot 后恢复纯原厂行为。")
+        print("Preload injection has been disabled. Run --reboot to return to stock behavior.")
     return res.returncode
 
 
 def _switch_kemco_warm_mode(target_mode: str) -> int:
     action_desc = "冷启动持久模式 (warm.mode=0)" if target_mode == "0" else "原厂暖启动模式 (warm.mode=2)"
-    print(f"正在读取机端 {REMOTE_KEMCO_PATH} 准备切换至 {action_desc}...")
+    print(f"Reading {REMOTE_KEMCO_PATH} from the camera before switching to {action_desc}...")
     try:
         orig_bytes = stage_pull_bytes(REMOTE_KEMCO_PATH)
         cur_mode, _ = parse_kemco_warm_mode(orig_bytes)
     except Exception as exc:
-        print(f"[失败] 读取或解析 {REMOTE_KEMCO_PATH} 失败: {exc}")
+        print(f"[ERROR] Failed to read or parse {REMOTE_KEMCO_PATH}: {exc}")
         return 1
 
     orig_sha = hashlib.sha256(orig_bytes).hexdigest()
     orig_bak, snap_bak = save_kemco_backup(orig_bytes)
-    print(f"已备份原始 kemco.txt ({len(orig_bytes)} B, sha256={orig_sha[:16]}...):")
-    print(f"  - 基线备份: {orig_bak}")
-    print(f"  - 本次快照: {snap_bak}")
+    print(f"Backed up the original kemco.txt ({len(orig_bytes)} B, sha256={orig_sha[:16]}...):")
+    print(f"  - Baseline backup: {orig_bak}")
+    print(f"  - Snapshot for this operation: {snap_bak}")
 
     if cur_mode == target_mode:
-        print(f"[提示] 当前 {REMOTE_KEMCO_PATH} 已是 warm.mode={target_mode}，无需修改。")
+        print(f"[NOTE] {REMOTE_KEMCO_PATH} is already at warm.mode={target_mode}; no change is needed.")
         return 0
 
     try:
         patched_bytes = patch_kemco_warm_mode(orig_bytes, target_mode)
     except Exception as exc:
-        print(f"[失败] 构造修改字节失败，已中止写入: {exc}")
+        print(f"[ERROR] Failed to construct the modified bytes. Write aborted: {exc}")
         return 1
 
     expected_sha = hashlib.sha256(patched_bytes).hexdigest()
@@ -712,25 +712,25 @@ def _switch_kemco_warm_mode(target_mode: str) -> int:
     try:
         with open(local_tmp, "wb") as f:
             f.write(patched_bytes)
-        print(f"正在精确修改 1 字节 (warm.mode={cur_mode} -> {target_mode}, 新 sha256={expected_sha[:16]}...) 并回传...")
+        print(f"Changing exactly one byte (warm.mode={cur_mode} -> {target_mode}, new sha256={expected_sha[:16]}...) and uploading...")
         stage_push_file(local_tmp, REMOTE_KEMCO_PATH, file_mode="0644")
 
         readback = stage_pull_bytes(REMOTE_KEMCO_PATH)
         readback_sha = hashlib.sha256(readback).hexdigest()
         rb_mode, _ = parse_kemco_warm_mode(readback)
         if readback_sha != expected_sha or rb_mode != target_mode:
-            print(f"[严重告警] 回读校验不一致! 期望 sha256={expected_sha}，实际={readback_sha}")
-            print("正在尝试自动回滚到本次修改前备份...")
+            print(f"[CRITICAL] Readback verification mismatch! Expected sha256={expected_sha}; got {readback_sha}.")
+            print("Attempting to restore the backup from before this change...")
             with open(local_tmp, "wb") as fb:
                 fb.write(orig_bytes)
             stage_push_file(local_tmp, REMOTE_KEMCO_PATH, file_mode="0644")
             return 2
 
-        print(f"[成功] {REMOTE_KEMCO_PATH} 已安全切换为 warm.mode={target_mode} 且 SHA-256 回读一致！")
-        print("下一步请执行 --reboot 使内核与启动流程按新模式启动。")
+        print(f"[OK] {REMOTE_KEMCO_PATH} was safely changed to warm.mode={target_mode}; SHA-256 readback matches.")
+        print("Run --reboot next so the kernel and startup sequence use the new mode.")
         return 0
     except Exception as exc:
-        print(f"[失败] 写入或校验 {REMOTE_KEMCO_PATH} 失败: {exc}")
+        print(f"[ERROR] Failed to write or verify {REMOTE_KEMCO_PATH}: {exc}")
         return 1
     finally:
         try:
@@ -740,21 +740,21 @@ def _switch_kemco_warm_mode(target_mode: str) -> int:
 
 
 def cmd_reset_boot_guard() -> int:
-    print(f"正在清理 {REMOTE_BOOT_GUARD}...")
+    print(f"Clearing {REMOTE_BOOT_GUARD}...")
     res = run_cam(["sh", f"rm -f {REMOTE_BOOT_GUARD} && ls -l {REMOTE_BOOT_GUARD} 2>/dev/null || echo BOOT_GUARD_CLEARED"], timeout=30.0)
     print(res.stdout.strip())
     return res.returncode
 
 
 def cmd_reboot(wait_sec: int = 30) -> int:
-    print("[1/2] 发送 reboot reboot --confirm Reboot the camera...")
+    print("[1/2] Sending reboot reboot --confirm...")
     res = run_cam(["reboot", "reboot", "--confirm"], timeout=90.0)
     print(res.stdout.strip())
     if res.returncode != 0:
         if res.stderr.strip():
             print(res.stderr)
         return res.returncode
-    print(f"[2/2] 等待相机重启重新连线 (最多 {wait_sec}s)...")
+    print(f"[2/2] Waiting for the camera to reboot and reconnect (up to {wait_sec}s)...")
     res2 = run_cam(["wait", str(wait_sec)], timeout=float(wait_sec + 30))
     print(res2.stdout.strip())
     if res2.returncode != 0 and res2.stderr.strip():
