@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* 在 src/zvp_font_zh24.c / zh20.c / zh18.c 中导出的全字符集抗锯齿中文字体及 LUT 图标字体 */
+/* CMake-selected zh/en/vi UI fonts and LUT icon fonts (shared legacy symbol names). */
 extern const lv_font_t zvp_font_zh24;
 extern const lv_font_t zvp_font_zh20;
 extern const lv_font_t zvp_font_zh18;
