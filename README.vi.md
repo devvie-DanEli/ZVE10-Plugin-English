@@ -16,10 +16,10 @@ Plugin bổ sung bảng chỉnh màu, điều khiển cảm ứng, khung bố c�
 
 ## Biên dịch bản tiếng Việt
 
-Bản tiếng Việt hiện được cung cấp dưới dạng mã nguồn. Trên Linux hoặc WSL2, chuẩn bị môi trường biên dịch ARM của dự án theo [hướng dẫn dành cho nhà phát triển](README.en.md#%EF%B8%8F-installation--developer-guide), rồi chạy các lệnh sau từ thư mục gốc của repo.
+Bản tiếng Việt hiện được cung cấp dưới dạng mã nguồn. Trên Linux hoặc WSL2, chuẩn bị môi trường biên dịch ARM của dự án theo [hướng dẫn dành cho nhà phát triển](README.en.md#%EF%B8%8F-installation--developer-guide), rồi chạy các lệnh sau từ thư mục gốc của repo. Vì bản tiếng Anh hiện là mặc định, hãy thêm -DZVP_LANG_EN=OFF khi biên dịch giao diện tiếng Việt.
 
 ```sh
-cmake -S . -B build-arm-vi -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_VI=ON
+cmake -S . -B build-arm-vi -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_VI=ON -DZVP_LANG_EN=OFF
 cmake --build build-arm-vi -j
 ```
 
