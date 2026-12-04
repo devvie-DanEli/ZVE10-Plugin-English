@@ -1,4 +1,4 @@
-/* 自动生成的 ZV-E10 UI 精简 4bpp 中文字体 (由 tools/gen_zh_font.py 生成) */
+/* Generated compact 4bpp English UI font by tools/gen_zh_font.py */
 #include "lvgl.h"
 
 static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
