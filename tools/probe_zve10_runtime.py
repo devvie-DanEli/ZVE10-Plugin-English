@@ -628,7 +628,7 @@ def cmd_stage_tmp(so_path: str) -> int:
         print(f"[ERROR] Cleanup or upload failed: {exc}")
         print_usb_diagnostics(str(exc))
         return 1
-    print(f"[OK] Stale files and logs were cleaned, and the plugin was safely written to {REMOTE_TMP_SO}。")
+    print(f"[OK] Stale files and logs were cleaned, and the plugin was safely written to {REMOTE_TMP_SO}.")
     return 0
 
 
