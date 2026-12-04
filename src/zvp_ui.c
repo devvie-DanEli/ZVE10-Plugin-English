@@ -821,7 +821,7 @@ static void trigger_lut_enter_sd_mode(zvp_runtime_t *rt, const char *src)
         }
     }
     ui->lut_sd_mode = true;
-    zvp_logf("[lut] 进入SD导入模式 src=%s rc=%d total=%u has_sd=%d",
+    zvp_logf("[lut] Entered SD import mode src=%s rc=%d total=%u has_sd=%d",
              src ? src : "?", rc, (unsigned)ui->lut_sd_count, ui->lut_sd_has_card_files ? 1 : 0);
     zvp_ui_sync_overlay(ui);
     if (lut_sd_visible_rows(ui) > 0u && ui->lut_row_btns[0]) {
@@ -841,7 +841,7 @@ static void trigger_lut_sd_row_activate(zvp_runtime_t *rt, uint32_t row_idx, con
     if (item_idx >= ui->lut_sd_count) return;
     const zvp_lut_sd_item_t *it = &ui->lut_sd_items[item_idx];
     int rc = zvp_lut_hot_import_item(&rt->lut, it);
-    zvp_logf("[lut] 热导入(%s, emb=%d) src=%s -> rc=%d msg=%s",
+    zvp_logf("[lut] Hot-import (%s, emb=%d) src=%s -> rc=%d msg=%s",
              it->name, it->is_embedded ? 1 : 0, src ? src : "?", rc, rt->lut.last_msg);
     if (rc == 0) {
         ui->lut_sd_mode = false;
