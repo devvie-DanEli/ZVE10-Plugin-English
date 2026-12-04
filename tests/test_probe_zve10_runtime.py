@@ -31,6 +31,24 @@ class ProbeRuntimeTests(unittest.TestCase):
             os.path.join(REPO_ROOT, "build-arm-vi", "libzve10plugin.so"),
         )
 
+    def test_english_is_the_default_and_prefers_english_specific_build(self) -> None:
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO_EN):
+            self.assertEqual(probe.resolve_default_so(), probe.BUILD_SO_EN)
+
+    def test_english_uses_default_build_only_when_cache_confirms_english(self) -> None:
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \\
+             mock.patch.object(probe, "_cmake_option_enabled", return_value=True):
+            self.assertEqual(probe.resolve_default_so("en"), probe.BUILD_SO)
+
+    def test_english_never_uses_an_existing_legacy_chinese_build(self) -> None:
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \\
+             mock.patch.object(probe, "_cmake_option_enabled", return_value=False):
+            self.assertEqual(probe.resolve_default_so("en"), probe.PREBUILT_SO_EN)
+
+    def test_chinese_selection_keeps_the_legacy_build_path(self) -> None:
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO):
+            self.assertEqual(probe.resolve_default_so("zh"), probe.BUILD_SO)
+
     def test_kemco_warm_mode_roundtrip_exact_1_byte(self) -> None:
         cur, off = probe.parse_kemco_warm_mode(SAMPLE_KEMCO)
         self.assertEqual(cur, "2")
