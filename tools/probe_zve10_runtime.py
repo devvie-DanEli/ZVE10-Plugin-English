@@ -362,7 +362,7 @@ def stage_pull_bytes(remote_path: str) -> bytes:
 
 
 def probe_firmware_target_bytes() -> dict[str, object]:
-    """只读提取 libNetService.so 与 CautionConfig.so 关键校验字节（零 od 依赖）。"""
+    """Read the key signature bytes from libNetService.so and CautionConfig.so without depending on od."""
     stage_remote = f"/tmp/jiritsu/_zvp_slices_{os.getpid()}.bin"
     q_stage = shlex.quote(stage_remote)
     slice_cmd = (
@@ -392,7 +392,7 @@ def probe_firmware_target_bytes() -> dict[str, object]:
 
 
 def save_kemco_backup(raw_bytes: bytes) -> tuple[str, str]:
-    """写入本地不可覆盖原厂基线备份 (kemco.txt.orig) 及当次时间戳备份。"""
+    """Write a protected local backup of the stock baseline (kemco.txt.orig) and a timestamped backup for this operation."""
     os.makedirs(BACKUP_KEMCO_DIR, exist_ok=True)
     orig_path = os.path.join(BACKUP_KEMCO_DIR, "kemco.txt.orig")
     if not os.path.exists(orig_path):
@@ -440,7 +440,7 @@ def cmd_check() -> int:
 
     print(res_sh.stdout.strip())
 
-    # 对缺失 camtool 全分区 backup 仅作温和提示，不阻塞验证与部署
+    # Missing full-partition camtool backups are reported as a warning only; they do not block checks or staging.
     cam_dir = os.path.dirname(resolve_cam_py(_ACTIVE_CAM_PY))
     missing_bins = [
         name for name in ("nflasha1.bin", "nflasha2.bin", "nflasha5.bin", "nflasha10.bin")
@@ -538,7 +538,7 @@ def cmd_preload_status() -> int:
 
 
 def _build_remote_cleanup_cmd(clear_unmapped_target: bool = True) -> str:
-    """构造机端清理 POSIX sh 命令：移除旧插件、残留临时文件及全部日志；仅在未被 im.elf 映射时移除旧目标 .so。"""
+    """Build the POSIX shell command used to remove old plugin files, temporary leftovers, and logs. Remove the old target .so only when it is not mapped by im.elf."""
     fixed_paths = " ".join(shlex.quote(p) for p in (*REMOTE_LEGACY_SO_PATHS, *REMOTE_LOG_PATHS))
     glob_exprs = " ".join(REMOTE_STALE_GLOBS)
     q_dst = shlex.quote(REMOTE_TMP_SO)
@@ -569,7 +569,7 @@ def _build_remote_cleanup_cmd(clear_unmapped_target: bool = True) -> str:
 
 
 def cleanup_remote_artifacts(clear_unmapped_target: bool = True) -> subprocess.CompletedProcess:
-    """清理相机端历史旧插件、临时残留与所有插件日志。"""
+    """Remove legacy plugin files, temporary leftovers, and all plugin logs from the camera."""
     res = run_cam(["sh", _build_remote_cleanup_cmd(clear_unmapped_target=clear_unmapped_target)], timeout=30.0)
     if res.returncode != 0:
         raise RuntimeError(f"Camera cleanup of stale files/logs failed:\n{res.stdout}\n{res.stderr}".strip())
@@ -577,7 +577,7 @@ def cleanup_remote_artifacts(clear_unmapped_target: bool = True) -> subprocess.C
 
 
 def cleanup_remote_logs() -> subprocess.CompletedProcess:
-    """仅清理相机端全部插件日志（用于推送落位后清除窗口期残留旧日志）。"""
+    """Clear only the camera's plugin logs (used after staging to remove stale log entries from the transfer window)."""
     paths = " ".join(shlex.quote(p) for p in REMOTE_LOG_PATHS)
     res = run_cam(["sh", f"rm -f {paths}; sync"], timeout=20.0)
     if res.returncode != 0:
@@ -681,7 +681,7 @@ def cmd_disable_preload() -> int:
 
 
 def _switch_kemco_warm_mode(target_mode: str) -> int:
-    action_desc = "冷启动持久模式 (warm.mode=0)" if target_mode == "0" else "原厂暖启动模式 (warm.mode=2)"
+    action_desc = "Persistent cold-boot mode (warm.mode=0)" if target_mode == "0" else "Stock warm-boot mode (warm.mode=2)"
     print(f"Reading {REMOTE_KEMCO_PATH} from the camera before switching to {action_desc}...")
     try:
         orig_bytes = stage_pull_bytes(REMOTE_KEMCO_PATH)
