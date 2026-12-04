@@ -163,8 +163,8 @@ cmake -S . -B build-host -DZVP_BUILD_HOST_TESTS=ON
 cmake --build build-host -j
 ctest --test-dir build-host --output-on-failure
 
-# 3. 交叉编译适用于 ZV-E10 的 ARMv7 软浮点库（中文默认 / 英文版加 -DZVP_LANG_EN=ON）
-cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake
+# 3. 交叉编译适用于 ZV-E10 的 ARMv7 软浮点库（英文为默认；编译中文请添加 -DZVP_LANG_EN=OFF）
+cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_EN=OFF
 cmake --build build-arm -j
 
 cmake -S . -B build-arm-en -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_EN=ON
@@ -183,7 +183,7 @@ uv run --with pillow python tools/gen_zh_font.py
 `--lang vi` 选择该本地构建。参见[英文构建说明](README.en.md#2-build--verify-optional)。
 
 ### 3. 通过电脑连接相机载入体验
-部署脚本支持 `--lang zh`（中文默认）与 `--lang en`（英文轻量版），会自动优先选用对应的本地 `build-arm*` 编译产物，若未编译则回退使用 `prebuilt/libzve10plugin.so` 或 `prebuilt/libzve10plugin-en.so`，并自动调用内置子模块 `third_party/camtool/cam.py`（也可通过 `--cam-py` / `ZVP_CAM_PY` 指定其他路径）。
+部署脚本默认使用英文轻量版（`--lang en`）；如需中文请显式使用 `--lang zh`，会自动优先选用对应的本地 `build-arm*` 编译产物，若未编译则回退使用 `prebuilt/libzve10plugin.so` 或 `prebuilt/libzve10plugin-en.so`，并自动调用内置子模块 `third_party/camtool/cam.py`（也可通过 `--cam-py` / `ZVP_CAM_PY` 指定其他路径）。
 
 1. **配置 Windows USB 驱动（首次需要）**：下载并运行 [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe)，相机开机且 USB 连接模式设为 **大容量存储** 后接上电脑；在 Zadig 勾选 `Options -> List All Devices`，为 **`054C:0D95`** 与服务模式 **`054C:0336`** 安装 **`libusbK`** 驱动。
 2. **连接注意**：相机屏幕出现 **「请检查所连接的设备」** 时**属于正常现象，绝对不能拔掉数据线**！保持联机依次执行下列命令：
