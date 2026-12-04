@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-ZV-E10 真机运行时状态与安全安装/排错工具（兼容固件 2.02 / 2.03）：
-1. --check             检查 USB / Jiritsu 通道、warm.mode 启动状态、进程映射与目标库校验字节（不依赖 od / 本地全分区 backup）
-2. --preload-status    查看 dmode、preload、kemco warm.mode、/log/libzve10plugin.so 与 boot_guard 状态
-3. --stage-tmp         推送前自动清理机端旧版插件、临时残留与历史日志，再通过 Jiritsu 上传 libzve10plugin.so 并做 ABI 检查
-4. --clean             单独清理机端旧版插件、临时中转残留与全部插件日志
-5. --enable-preload    配置 /setting/mode/dmode=3p 与 preload 指向 /log/libzve10plugin.so
-6. --enable-coldboot   先完整备份 /setting/kemco.txt 再安全将 warm.mode 切为 0（开启冷启动持久加载，约 1.1s 开机）并回读校验
-7. --restore-warmboot  将 /setting/kemco.txt 中的 warm.mode 恢复为原厂 2（暖启动镜像模式）并回读校验
-8. --disable-preload   恢复 /setting/mode 为原厂 3 并清空 preload
-9. --reset-boot-guard  清除 /tmp/zvp_boot_guard 看门狗计数器
-10. --reboot           重启相机（串行命令，避免并发）
-11. --logs             拉取 /log/zve10plugin.log 诊断日志
+ZV-E10 runtime status, guided installation, and troubleshooting tool (firmware 2.02 / 2.03):
+1. --check             Check USB / Jiritsu channels, warm.mode, process mappings, and firmware signature bytes (does not require od or a full local partition backup)
+2. --preload-status    Show dmode, preload, kemco warm.mode, /log/libzve10plugin.so, and boot_guard status
+3. --stage-tmp         Clean stale plugin files and logs, then stage libzve10plugin.so through Jiritsu and verify its ABI
+4. --clean             Clean stale plugin files, transfer leftovers, and plugin logs on the camera
+5. --enable-preload    Configure /setting/mode/dmode=3p and point preload to /log/libzve10plugin.so
+6. --enable-coldboot   Back up /setting/kemco.txt, safely set warm.mode to 0 for persistent cold-boot loading, and verify by reading the file back
+7. --restore-warmboot  Restore stock warm.mode=2 in /setting/kemco.txt and verify by reading the file back
+8. --disable-preload   Restore stock /setting/mode=3 and clear preload
+9. --reset-boot-guard  Clear the /tmp/zvp_boot_guard watchdog counter
+10. --reboot           Reboot the camera (serialized command; do not run concurrently)
+11. --logs             Retrieve diagnostic log /log/zve10plugin.log
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ REMOTE_KEMCO_PATH = "/setting/kemco.txt"
 REMOTE_BOOT_GUARD = "/tmp/zvp_boot_guard"
 REMOTE_LOG_PATH = "/log/zve10plugin.log"
 
-# 机端所有插件日志路径（现用 /log 与历史 /tmp 路径）
+# All plugin log paths on the camera (current /log and legacy /tmp locations)
 REMOTE_LOG_PATHS = (
     REMOTE_LOG_PATH,
     "/log/zvp_mtf.log",
@@ -75,14 +75,14 @@ REMOTE_LOG_PATHS = (
     "/tmp/zvp_w0.log",
 )
 
-# 历史旧路径上的插件二进制
+# Legacy plugin binary locations
 REMOTE_LEGACY_SO_PATHS = (
     "/tmp/libzve10plugin.so",
     "/tmp/zve10plugin.so",
     "/log/zve10plugin.so",
 )
 
-# 历史中转与未完成原子写入残留通配符
+# Legacy transfer locations and incomplete atomic-write leftovers
 REMOTE_STALE_GLOBS = (
     "/tmp/jiritsu/_zvp_stage_*",
     "/tmp/jiritsu/_zvp_pull_*",
@@ -149,7 +149,7 @@ def run_cam(args: list[str], timeout: float = 60.0) -> subprocess.CompletedProce
     cam_py = resolve_cam_py(_ACTIVE_CAM_PY)
     if not os.path.isfile(cam_py):
         raise FileNotFoundError(
-            f"未找到 camtool cam.py ({cam_py})，请确认已初始化子模块 (git submodule update --init --recursive) 或通过 --cam-py 指定"
+            f"Cannot find camtool cam.py ({cam_py}). Initialize submodules with 'git submodule update --init --recursive' or specify --cam-py."
         )
     env = os.environ.copy()
     env["MSYS_NO_PATHCONV"] = "1"
@@ -178,18 +178,18 @@ def run_cam(args: list[str], timeout: float = 60.0) -> subprocess.CompletedProce
 
 def print_usb_diagnostics(output_text: str) -> None:
     low = output_text.lower()
-    print("\n[USB / 驱动排查指引]")
+    print("\n[USB / Driver Troubleshooting]")
     if "0x0994" in low or "0994" in low or "mtp" in low or "pc" in low:
-        print("  - 检测到相机可能处于 MTP / PC遥控 (0x0994) 等非大容量存储模式：请在相机 MENU -> 网络/设置 -> USB连接 中切为 [大容量存储 (Mass Storage)]。")
-    print("  - 确认 ZV-E10 已开机、USB 模式为 [大容量存储]，且相机屏幕显示「请检查所连接的设备」时切勿拔线。")
-    print("  - Windows 用户请确认以下两个 USB PID 均已在 Zadig 中安装 libusbK 驱动（可勾选 Options -> List All Devices 查看）：")
-    print("      1) Sony MSC 大容量存储模式: VID 054C / PID 0D95")
-    print("      2) Sony 服务模式 (Senser):   VID 054C / PID 0336  <-- 切入服务模式后常会切到此 PID，若尚未装 libusbK 会报找不到设备或超时")
-    print("  - 若之前并发运行过 USB 命令导致通道卡死，请断电/重新插拔相机电池后再重试。")
+        print("  - The camera may be in MTP / PC Remote mode (0x0994), not Mass Storage. On the camera, open MENU -> Network/Setup -> USB Connection and select [Mass Storage].")
+    print("  - Make sure the ZV-E10 is on and USB mode is [Mass Storage]. If the screen displays 'Check the connected device', do not unplug the cable.")
+    print("  - On Windows, confirm that Zadig has installed the libusbK driver for both USB PIDs below (enable Options -> List All Devices to show them):")
+    print("      1) Sony MSC Mass Storage mode: VID 054C / PID 0D95")
+    print("      2) Sony Service Mode (Senser): VID 054C / PID 0336  <-- The camera may switch to this PID in Service Mode. Without libusbK, detection may fail or time out.")
+    print("  - If concurrent USB commands previously left the channel unresponsive, power the camera off, remove and reinsert the battery, then retry.")
 
 
 def parse_kemco_warm_mode(data: bytes) -> tuple[str, int]:
-    """严格匹配 b'warm.mode=' 锚点，返回 (当前值字符串, 值字节起始偏移)。"""
+    """Match the b'warm.mode=' anchor exactly and return (current value string, starting byte offset)."""
     marker = b"warm.mode="
     hits: list[int] = []
     start = 0
@@ -200,7 +200,7 @@ def parse_kemco_warm_mode(data: bytes) -> tuple[str, int]:
         hits.append(idx)
         start = idx + 1
     if len(hits) != 1:
-        raise ValueError(f"kemco.txt 中预期恰好存在 1 处 warm.mode=，实际命中 {len(hits)} 处")
+        raise ValueError(f"Expected exactly one warm.mode= entry in kemco.txt, found {len(hits)}.")
 
     val_offset = hits[0] + len(marker)
     end = val_offset
@@ -210,19 +210,19 @@ def parse_kemco_warm_mode(data: bytes) -> tuple[str, int]:
     try:
         val_str = val_raw.decode("ascii").strip()
     except UnicodeDecodeError as exc:
-        raise ValueError("warm.mode 值包含非 ASCII 字节") from exc
+        raise ValueError("warm.mode contains non-ASCII bytes") from exc
     if len(val_str) != 1 or val_raw != val_str.encode("ascii"):
-        raise ValueError(f"warm.mode 格式异常（预期单字符 0/2），实际={val_raw!r}")
+        raise ValueError(f"Invalid warm.mode format (expected a single character, 0 or 2); found {val_raw!r}.")
     return val_str, val_offset
 
 
 def patch_kemco_warm_mode(data: bytes, target_mode: str) -> bytes:
-    """安全将 kemco.txt 中的 warm.mode 在 '0' 与 '2' 之间切换，严格保持总字节长度与其余字节不变。"""
+    """Safely switch kemco.txt warm.mode between '0' and '2' while preserving the file length and every other byte."""
     if target_mode not in ("0", "2"):
-        raise ValueError(f"不允许的 target warm.mode={target_mode!r}，仅支持 '0' 或 '2'")
+        raise ValueError(f"Unsupported target warm.mode={target_mode!r}; only '0' and '2' are allowed.")
     cur_mode, val_offset = parse_kemco_warm_mode(data)
     if cur_mode not in ("0", "2"):
-        raise ValueError(f"当前 warm.mode={cur_mode!r} 非受支持的原厂值('0'/'2')，出于安全已中止修改")
+        raise ValueError(f"Current warm.mode={cur_mode!r} is not a supported stock value ('0'/'2'); the change was aborted for safety.")
     if cur_mode == target_mode:
         return data
 
@@ -231,21 +231,21 @@ def patch_kemco_warm_mode(data: bytes, target_mode: str) -> bytes:
     patched = bytes(out)
 
     if len(patched) != len(data):
-        raise AssertionError("修改后文件长度发生变化")
+        raise AssertionError("File length changed after modification")
     diff_count = sum(1 for a, b in zip(data, patched) if a != b)
     if diff_count != 1:
-        raise AssertionError(f"预期仅修改 1 字节，实际差异 {diff_count} 字节")
+        raise AssertionError(f"Expected exactly one changed byte, found {diff_count}.")
     verify_mode, _ = parse_kemco_warm_mode(patched)
     if verify_mode != target_mode:
-        raise AssertionError("二次解析校验失败")
+        raise AssertionError("Secondary parse validation failed")
     return patched
 
 
 def parse_firmware_probe_slices(raw_bytes: bytes) -> dict[str, object]:
-    """解析 5 字节目标库校验切片：前 4 字节 libNetService.so + 第 5 字节 CautionConfig.so。"""
+    """Parse the five-byte firmware signature slice: four bytes from libNetService.so plus one byte from CautionConfig.so."""
     expected_len = len(NETSVC_EXPECT_BYTES) + len(CAUTION_EXPECT_BYTES)
     if len(raw_bytes) != expected_len:
-        raise ValueError(f"固件切片长度异常: 期望 {expected_len} 字节，实际 {len(raw_bytes)} 字节")
+        raise ValueError(f"Invalid firmware signature length: expected {expected_len} bytes, got {len(raw_bytes)}.")
     net_bytes = raw_bytes[:4]
     caution_bytes = raw_bytes[4:5]
     return {
@@ -276,17 +276,17 @@ def parse_boot_guard_bytes(raw: bytes) -> dict[str, int] | None:
 
 def stage_push_file(local_path: str, remote_path: str, file_mode: str = "0644") -> None:
     """
-    兼容 2.02 / 2.03 固件的原子文件推送：
-    2.03 固件禁用了 0xff01 FileControl，而 cam.py 仅对 /tmp/jiritsu/ 走 Jiritsu SET_FILE。
-    因此统一先推送到 /tmp/jiritsu/ 暂存路径，再在机端 cp 到目标目录同级临时文件并 mv 覆盖。
+    Atomic file staging compatible with firmware 2.02 / 2.03:
+    Firmware 2.03 disables 0xff01 FileControl; cam.py uses the Jiritsu SET_FILE route only for /tmp/jiritsu/.
+    Therefore, upload to a temporary path under /tmp/jiritsu/ first, then copy it to a same-directory temporary file and atomically move it into place on the camera.
     """
     if not os.path.isfile(local_path):
-        raise FileNotFoundError(f"本地文件不存在: {local_path}")
+        raise FileNotFoundError(f"Local file does not exist: {local_path}")
 
     if remote_path.startswith("/tmp/jiritsu/"):
         res = run_cam(["put", local_path, remote_path], timeout=120.0)
         if res.returncode != 0:
-            raise RuntimeError(f"cam.py put 失败: {res.stdout}\n{res.stderr}".strip())
+            raise RuntimeError(f"cam.py put failed: {res.stdout}\n{res.stderr}".strip())
         return
 
     base = posixpath.basename(remote_path)
@@ -296,12 +296,12 @@ def stage_push_file(local_path: str, remote_path: str, file_mode: str = "0644") 
 
     res_put = run_cam(["put", local_path, stage_remote], timeout=120.0)
     if res_put.returncode != 0:
-        # --reboot 后首次直接使用 put 时 /tmp/jiritsu 可能尚未挂载 (resp=130)，先通过 sh 触发挂载再重试一次
+        # After --reboot, /tmp/jiritsu may not yet be mounted when put is first called (resp=130). Trigger the mount through sh, then retry once.
         run_cam(["sh", "true"], timeout=20.0)
         res_put = run_cam(["put", local_path, stage_remote], timeout=120.0)
     if res_put.returncode != 0:
         raise RuntimeError(
-            f"通过 Jiritsu 通道上传至 {stage_remote} 失败:\n{res_put.stdout}\n{res_put.stderr}".strip()
+            f"Jiritsu upload to {stage_remote} failed:\n{res_put.stdout}\n{res_put.stderr}".strip()
         )
 
     expected_size = os.path.getsize(local_path)
@@ -322,7 +322,7 @@ def stage_push_file(local_path: str, remote_path: str, file_mode: str = "0644") 
     if res_mv.returncode != 0:
         run_cam(["sh", f"rm -f {q_stage} {q_tmp}"], timeout=20.0)
         raise RuntimeError(
-            f"机端原子落位至 {remote_path} 失败:\n{res_mv.stdout}\n{res_mv.stderr}".strip()
+            f"Atomic placement on the camera failed for {remote_path}:\n{res_mv.stdout}\n{res_mv.stderr}".strip()
         )
 
     lines = [ln.strip() for ln in res_mv.stdout.splitlines() if ln.strip() and not ln.strip().startswith("[exit=")]
@@ -331,12 +331,12 @@ def stage_push_file(local_path: str, remote_path: str, file_mode: str = "0644") 
         if len(parts) >= 5 and parts[4].isdigit():
             actual_size = int(parts[4])
             if actual_size != expected_size:
-                raise RuntimeError(f"落位后字节数不匹配: 本地={expected_size}, 机端={actual_size}")
+                raise RuntimeError(f"File size mismatch after placement: local={expected_size}, camera={actual_size}")
             break
 
 
 def stage_pull_bytes(remote_path: str) -> bytes:
-    """通过 /tmp/jiritsu/ 中转下载远端文件字节（避免 2.03 下 0xff01 FileControl 读失败）。"""
+    """Download remote file bytes through /tmp/jiritsu/ to avoid 0xff01 FileControl read failures on firmware 2.03."""
     stage_remote = f"/tmp/jiritsu/_zvp_pull_{os.getpid()}_{posixpath.basename(remote_path)}"
     q_remote = shlex.quote(remote_path)
     q_stage = shlex.quote(stage_remote)
@@ -612,7 +612,7 @@ def cmd_stage_tmp(so_path: str) -> int:
     with open(so_path, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     try:
-        print("[1/3] 推送前清理机端旧版插件、临时残留与历史日志...")
+        print("[1/3] 推送前Clean stale plugin files, transfer leftovers, and old logs on the camera...")
         clean_res = cleanup_remote_artifacts(clear_unmapped_target=True)
         for ln in clean_res.stdout.splitlines():
             ln_s = ln.strip()
@@ -662,7 +662,7 @@ def cmd_enable_preload() -> int:
         print("       零售机 2.02/2.03 暖启动会跳过 bootin.elf；如需重启持久生效请执行:")
         print("       uv run python tools/probe_zve10_runtime.py --enable-coldboot")
     else:
-        print("下一步请执行 --reboot 重启相机使插件生效。")
+        print("下一步请执行 --reboot Reboot the camera使插件生效。")
     return 0
 
 
@@ -747,7 +747,7 @@ def cmd_reset_boot_guard() -> int:
 
 
 def cmd_reboot(wait_sec: int = 30) -> int:
-    print("[1/2] 发送 reboot reboot --confirm 重启相机...")
+    print("[1/2] 发送 reboot reboot --confirm Reboot the camera...")
     res = run_cam(["reboot", "reboot", "--confirm"], timeout=90.0)
     print(res.stdout.strip())
     if res.returncode != 0:
@@ -768,17 +768,17 @@ def main() -> int:
                         help="UI language/build to stage (en=English default, zh=Simplified Chinese, vi=local Vietnamese build; used unless --so is provided)")
     parser.add_argument("--so", default=None, help="Explicitly select the plugin .so file (otherwise selected automatically from build-arm* or prebuilt by --lang)")
     parser.add_argument("--cam-py", default=None, help="Explicit path to camtool cam.py (auto-discovered when omitted)")
-    parser.add_argument("--check", action="store_true", help="检查 USB 通道、warm.mode 与固件校验字节")
-    parser.add_argument("--preload-status", action="store_true", help="查看 dmode/preload/kemco/boot_guard 状态")
-    parser.add_argument("--clean", action="store_true", help="清理机端旧版插件、临时残留与历史日志")
-    parser.add_argument("--stage-tmp", action="store_true", help="清理旧版与日志后原子上传 .so 到 /log/libzve10plugin.so (兼容 2.02/2.03)")
-    parser.add_argument("--enable-preload", action="store_true", help="启用 preload 注入 (/setting/mode/dmode=3p)")
-    parser.add_argument("--disable-preload", action="store_true", help="恢复默认模式 (/setting/mode/dmode=3)")
-    parser.add_argument("--enable-coldboot", action="store_true", help="备份并切换 kemco.txt warm.mode=0 以开启冷启动持久加载")
-    parser.add_argument("--restore-warmboot", action="store_true", help="还原 kemco.txt warm.mode=2 恢复原厂暖启动")
-    parser.add_argument("--reset-boot-guard", action="store_true", help="清理 /tmp/zvp_boot_guard 看门狗计数")
-    parser.add_argument("--reboot", action="store_true", help="重启相机")
-    parser.add_argument("--logs", action="store_true", help="读取 /log/zve10plugin.log")
+    parser.add_argument("--check", action="store_true", help="Check USB channels, warm.mode, and firmware signature bytes")
+    parser.add_argument("--preload-status", action="store_true", help="Show dmode, preload, kemco, and boot_guard status")
+    parser.add_argument("--clean", action="store_true", help="Clean stale plugin files, transfer leftovers, and old logs on the camera")
+    parser.add_argument("--stage-tmp", action="store_true", help="Clean old files and logs, then atomically stage the .so at /log/libzve10plugin.so (firmware 2.02/2.03)")
+    parser.add_argument("--enable-preload", action="store_true", help="Enable preload injection (/setting/mode/dmode=3p)")
+    parser.add_argument("--disable-preload", action="store_true", help="Restore the stock mode (/setting/mode/dmode=3)")
+    parser.add_argument("--enable-coldboot", action="store_true", help="Back up kemco.txt and set warm.mode=0 for persistent cold-boot loading")
+    parser.add_argument("--restore-warmboot", action="store_true", help="Restore kemco.txt warm.mode=2 for stock warm boot")
+    parser.add_argument("--reset-boot-guard", action="store_true", help="Clear the /tmp/zvp_boot_guard watchdog counter")
+    parser.add_argument("--reboot", action="store_true", help="Reboot the camera")
+    parser.add_argument("--logs", action="store_true", help="Read /log/zve10plugin.log")
     args = parser.parse_args()
 
     global _ACTIVE_CAM_PY
