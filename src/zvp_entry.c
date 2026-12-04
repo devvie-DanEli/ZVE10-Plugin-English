@@ -511,11 +511,11 @@ static int zvp_runtime_full_reset_cb(void *user_data)
     zvp_ui_sync_overlay(&rt->ui);
 
     if (lut_rc != 0 || cal_rc != 0 || craw_rc != 0 || hires_rc != 0 || og_rc != 0 || zoom_rc != 0) {
-        zvp_logf("全量安全复位部分失败: lut=%d cal=%d craw=%d hires=%d og=%d zoom=%d",
+        zvp_logf("Full safe reset partially failed: lut=%d cal=%d craw=%d hires=%d og=%d zoom=%d",
                  lut_rc, cal_rc, craw_rc, hires_rc, og_rc, zoom_rc);
         return -1;
     }
-    zvp_logf("全量安全复位完成: 已清除全部内核/内存修改、配置与持久化文件");
+    zvp_logf("Full safe reset complete: all kernel/memory modifications, configuration, and persistent files cleared");
     return 0;
 }
 
@@ -695,13 +695,13 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
             wops, cfg.orig_saved != 0u,
             cfg.orig_nvram_go, cfg.orig_nvram_sta,
             cfg.orig_band_menu, cfg.orig_ap_ch_band);
-        zvp_logf("门禁自恢复 WiFi Backup: wifi5g=%u orig_saved=%u rc=%d",
+        zvp_logf("Gate self-recovery Wi-Fi backup: wifi5g=%u orig_saved=%u rc=%d",
                  (unsigned)cfg.wifi5g_enabled, (unsigned)cfg.orig_saved, bk_rc);
     }
     if (has_cfg && cfg.version >= ZVP_PREFS_VERSION && cfg.zoom_bk_saved) {
         int zbk_rc = zvp_recovery_restore_zoom_backup_vals(
             wops, true, cfg.zoom_bk_orig);
-        zvp_logf("门禁自恢复 Zoom Backup: w=%u t=%u rc=%d",
+        zvp_logf("Gate self-recovery zoom backup: w=%u t=%u rc=%d",
                  (unsigned)cfg.zoom_w_func, (unsigned)cfg.zoom_t_func, zbk_rc);
     }
 
@@ -741,7 +741,7 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
         (void)unlink("/log/libzve10plugin.so");
         (void)unlink("/log/zvp_mtf.log");
         (void)unlink("/log/zvp_w0.log");
-        zvp_logf("ZVP_UNINSTALL 一键卸载: ok=%d (已还原 dmode=3、preload 空及清除配置与插件本体)", un_ok ? 1 : 0);
+        zvp_logf("ZVP_UNINSTALL rollback: ok=%d (restored dmode=3, cleared preload, configuration, and plugin files)", un_ok ? 1 : 0);
     }
 }
 
@@ -784,12 +784,12 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
             zvp_boot_guard_mark_healthy(&s_bg_ops, ZVP_BOOT_GUARD_PATH);
         }
         g_rt.guard_cleared = true;
-        zvp_logf("卡控门禁拦截启动: %s drives=0x%x elapsed=%llums (保持纯原厂运行)",
+        zvp_logf("SD gate blocked startup: %s drives=0x%x elapsed=%llums (keeping stock behavior)",
                  zvp_gate_status_str(st), (unsigned)cur_drives,
                  (unsigned long long)(now - g_rt.boot_start_ms));
         return;
     }
-    zvp_logf("卡控门禁放行: %s drives=0x%x elapsed=%llums",
+    zvp_logf("SD gate allowed startup: %s drives=0x%x elapsed=%llums",
              zvp_gate_status_str(st), (unsigned)cur_drives,
              (unsigned long long)(now - g_rt.boot_start_ms));
 
@@ -878,7 +878,7 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
     if (g_rt.mini_widget_enabled || g_rt.aspect.enabled) {
         zvp_ui_sync_overlay(&g_rt.ui);
     }
-    zvp_logf("zve10plugin UI主线程激活成功: tid=%ld c1_key=0x%x canvas=%d sounds=%u",
+    zvp_logf("zve10plugin UI main thread started successfully: tid=%ld c1_key=0x%x canvas=%d sounds=%u",
              g_rt.ui_tid, (unsigned)c1_code, g_rt.bridge.canvas_ready ? 1 : 0,
              (unsigned)g_rt.sound.count);
 }
@@ -921,7 +921,7 @@ static void zvp_on_preload_init(void)
         g_rt.boot_evaluated = true;
         g_rt.guard_cleared = true;
         g_rt.plugin_active = false;
-        zvp_logf("开机看门狗自熔断触发: 连续异常>=%u次 (累计熔断=%u), 已自动还原mode3并清空preload",
+        zvp_logf("Boot watchdog tripped: consecutive failures >= %u (total trips=%u); restored mode 3 and cleared preload automatically",
                  (unsigned)ZVP_BOOT_GUARD_MAX_FAILS, (unsigned)bg.trip_count);
     }
 }
@@ -1055,7 +1055,7 @@ static void format_resume_reasons(uint32_t mask, char *buf, size_t cap)
 static void trigger_visual_resume(const char *reason)
 {
     if (zvp_color_cal_verify_once(&g_rt.color_cal) > 0) {
-        zvp_logf("[cal] 休眠/息屏唤醒(%s)检测到重置，已重刷源模板 (#%u src=%u)",
+        zvp_logf("[cal] Sleep/screen-wake event (%s) detected a reset; source template reapplied (#%u src=%u)",
                  reason ? reason : "?",
                  (unsigned)g_rt.color_cal.reapply_count,
                  (unsigned)g_rt.color_cal.src_active_count);
@@ -1128,8 +1128,8 @@ static void process_lut_resume_and_watchdog(uint64_t now)
             } else if (g_rt.lut_resume_retry_left == 0u) {
                 g_rt.lut_resume_retry_left = 8u;
             }
-            zvp_logf("[lut] %s自愈恢复 slot=%u (%s) pal=%d hook=%d preview=%d",
-                     was_resume_ev ? "唤醒" : "巡检",
+            zvp_logf("[lut] %s self-recovery succeeded slot=%u (%s) pal=%d hook=%d preview=%d",
+                     was_resume_ev ? "resume" : "poll",
                      (unsigned)g_rt.lut.active_sel,
                      g_rt.lut.look_names[g_rt.lut.active_sel],
                      !zvp_palette_is_neutral(&g_rt.palette) ? 1 : 0,
@@ -1140,8 +1140,8 @@ static void process_lut_resume_and_watchdog(uint64_t now)
             if (s_last_lut_rst_err_ms == 0u || now < s_last_lut_rst_err_ms ||
                 (now - s_last_lut_rst_err_ms) >= 2000u) {
                 s_last_lut_rst_err_ms = now;
-                zvp_logf("[lut] %s恢复失败 slot=%u rc=%d apply=%d hook_rc=%d",
-                         was_resume_ev ? "唤醒" : "巡检",
+                zvp_logf("[lut] %s recovery failed slot=%u rc=%d apply=%d hook_rc=%d",
+                         was_resume_ev ? "resume" : "poll",
                          (unsigned)g_rt.lut.active_sel, rc,
                          g_rt.lut.last_apply_rc, g_rt.lut.last_hook_rc);
             }
@@ -1447,7 +1447,7 @@ static void runtime_on_animate_at(uint64_t now)
         (now - g_rt.active_since_ms) >= ZVP_BOOT_GUARD_HEALTHY_MS) {
         zvp_boot_guard_mark_healthy(&s_bg_ops, ZVP_BOOT_GUARD_PATH);
         g_rt.guard_cleared = true;
-        zvp_logf("开机看门狗已解除: 插件已稳定运行 %llums",
+        zvp_logf("Boot watchdog released: plugin has remained stable for %llums",
                  (unsigned long long)(now - g_rt.active_since_ms));
     }
     /* 诊断期暂停 12s 自动开启 OSAL 抓包刷屏，保留 /log/zve10plugin.log 关键轨迹 */
@@ -1497,7 +1497,7 @@ static void runtime_on_animate_at(uint64_t now)
                  g_rt.color_cal.enabled ? 1 : 0);
     }
     if (g_rt.color_cal.reapply_count != prev_cal_reapply) {
-        zvp_logf("[cal] 延迟就绪补刷完成 (#%u src=%u patched=%d)",
+        zvp_logf("[cal] Deferred ready-state refresh complete (#%u src=%u patched=%d)",
                  (unsigned)g_rt.color_cal.reapply_count,
                  (unsigned)g_rt.color_cal.src_active_count,
                  g_rt.color_cal.src_patched ? 1 : 0);
@@ -2501,7 +2501,7 @@ void zvp_aspect_poll_native_view_state(bool *out_changed)
         fn_pb = (fn_view_bool_getter_t)dlsym(RTLD_DEFAULT, "_ZN27CmnForUseMultipleViewStatus20getPbExistenceStatusEv");
         fn_pb_open = (fn_view_bool_getter_t)dlsym(RTLD_DEFAULT, "_ZN18WrapperSettingUtil14isPlaybackOpenEv");
         fn_panel_16_9 = (fn_view_bool_getter_t)dlsym(RTLD_DEFAULT, "_ZN21CmnViewFeatureManager17isPanelAspect16_9Ev");
-        zvp_logf("视图状态符号解析: menu=%p pb=%p pb_open=%p p16_9=%p",
+        zvp_logf("View-state symbol resolution: menu=%p pb=%p pb_open=%p p16_9=%p",
                  (void *)fn_menu, (void *)fn_pb, (void *)fn_pb_open, (void *)fn_panel_16_9);
     }
 
