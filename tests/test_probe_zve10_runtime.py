@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/probe_zve10_runtime.py 的离线单元测试（无需连接真机 USB）。"""
+"""Offline unit tests for tools/probe_zve10_runtime.py (no camera USB connection required)."""
 from __future__ import annotations
 
 import os
@@ -60,10 +60,10 @@ class ProbeRuntimeTests(unittest.TestCase):
         self.assertEqual(probe.parse_kemco_warm_mode(cold)[0], "0")
         self.assertIn(b"\r\nwarm.mode=0\r\n", cold)
 
-        # 幂等性
+        # Idempotence
         self.assertEqual(probe.patch_kemco_warm_mode(cold, "0"), cold)
 
-        # 可逆还原
+        # Reversible restoration
         warm = probe.patch_kemco_warm_mode(cold, "2")
         self.assertEqual(warm, SAMPLE_KEMCO)
 
@@ -139,7 +139,7 @@ class ProbeRuntimeTests(unittest.TestCase):
 
             def fake_pull(remote_path: str) -> bytes:
                 self.assertEqual(remote_path, probe.REMOTE_KEMCO_PATH)
-                # 第一次调用返回原厂内容，第二次回读也返回修改后的内容（测试成功链路）
+                # The first pull returns stock bytes; the readback returns the modified bytes for the success path.
                 return SAMPLE_KEMCO if not pushed else pushed[-1]
 
             def fake_push(local_path: str, remote_path: str, file_mode: str = "0644") -> None:
@@ -157,7 +157,7 @@ class ProbeRuntimeTests(unittest.TestCase):
             self.assertEqual(probe.parse_kemco_warm_mode(pushed[0])[0], "0")
             self.assertTrue(os.path.isfile(os.path.join(tmp_bak_dir, "kemco.txt.orig")))
 
-            # 回读不一致时应触发自动回滚写回原厂 SAMPLE_KEMCO
+            # A mismatched readback must trigger an automatic rollback to the stock SAMPLE_KEMCO bytes.
             pushed_bad: list[bytes] = []
             pull_seq = [SAMPLE_KEMCO, b"corrupted\nwarm.mode=0\n"]
 
