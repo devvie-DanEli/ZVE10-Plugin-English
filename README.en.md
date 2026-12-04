@@ -6,6 +6,8 @@
 
 Non-destructive · Clean semi-transparent menu · Instant safe rollback
 
+<p><em>English-first maintained fork of <a href="https://github.com/nolan2628/ZVE10-Plugin">nolan2628/ZVE10-Plugin</a>. The upstream GPL-3.0 license and third-party notices are retained.</em></p>
+
 <p>
   <img src="https://img.shields.io/badge/Camera-Sony%20ZV--E10%20(Gen%201)-black?style=flat-square" height="20" alt="Target Camera">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
