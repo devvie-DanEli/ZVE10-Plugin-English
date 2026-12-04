@@ -36,12 +36,12 @@ class ProbeRuntimeTests(unittest.TestCase):
             self.assertEqual(probe.resolve_default_so(), probe.BUILD_SO_EN)
 
     def test_english_uses_default_build_only_when_cache_confirms_english(self) -> None:
-        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \\
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \
              mock.patch.object(probe, "_cmake_option_enabled", return_value=True):
             self.assertEqual(probe.resolve_default_so("en"), probe.BUILD_SO)
 
     def test_english_never_uses_an_existing_legacy_chinese_build(self) -> None:
-        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \\
+        with mock.patch.object(probe.os.path, "isfile", side_effect=lambda p: p == probe.BUILD_SO), \
              mock.patch.object(probe, "_cmake_option_enabled", return_value=False):
             self.assertEqual(probe.resolve_default_so("en"), probe.PREBUILT_SO_EN)
 
