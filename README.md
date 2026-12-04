@@ -2,249 +2,260 @@
 
 # ZVE10-Plugin
 
-**让第一代 Sony ZV-E10（`ILCE-ZV-E10`）解锁更多实用功能的轻量化相机插件**
+**A lightweight on-camera plugin that unlocks extra features for the Sony ZV-E10 (Gen 1, `ILCE-ZV-E10`)**
 
-无需破坏原厂系统 · 极简半透明悬浮菜单 · 随时一键还原
+Non-destructive · Clean semi-transparent menu · Instant safe rollback
 
 <p>
-  <img src="https://img.shields.io/badge/适用机型-Sony%20ZV--E10%20(一代)-black?style=flat-square" height="20" alt="适用机型">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/开源协议-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
+  <img src="https://img.shields.io/badge/Camera-Sony%20ZV--E10%20(Gen%201)-black?style=flat-square" height="20" alt="Target Camera">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" height="20" alt="GPL-3.0 License"></a>
   <a href="https://github.com/nolan2628/ZVE10-Plugin/stargazers"><img src="https://img.shields.io/github/stars/nolan2628/ZVE10-Plugin?style=flat-square" height="20" alt="GitHub Stars"></a>
   <a href="https://github.com/nolan2628/ZVE10-Plugin/issues"><img src="https://img.shields.io/github/issues/nolan2628/ZVE10-Plugin?style=flat-square" height="20" alt="GitHub Issues"></a>
-  <a href="https://discord.gg/wdF3y3xCYR"><img src="https://img.shields.io/badge/Discord-交流群-5865F2?style=flat-square&logo=discord&logoColor=white" height="20" alt="Discord"></a>
-  <a href="#赞助支持"><img src="https://img.shields.io/badge/赞助-Token%20支持-ff69b4?style=flat-square&logo=githubsponsors&logoColor=white" height="20" alt="赞助支持"></a>
+  <a href="https://discord.gg/wdF3y3xCYR"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white" height="20" alt="Discord"></a>
+  <a href="#sponsor"><img src="https://img.shields.io/badge/Sponsor-Token%20Support-ff69b4?style=flat-square&logo=githubsponsors&logoColor=white" height="20" alt="Sponsor"></a>
 </p>
 
-[English](README.en.md) · **简体中文** · [Tiếng Việt](README.vi.md)
+**English** · [Simplified Chinese](README.zh-CN.md) · [Tiếng Việt](README.vi.md)
 
-[功能亮点](#-功能亮点) · [AI Agent 安装](#-如果你是-ai-agent请看这里) · [使用指南](#-使用指南) · [功能进度](#-功能进度) · [安全保障](#-安全保障) · [开发者说明](#️-安装与开发者说明) · [社区交流](#-社区交流) · [赞助支持](#赞助支持) · [致谢](#-致谢开源项目)
+[Key Features](#-key-features) · [For AI Agents](#-if-you-are-an-ai-agent-start-here) · [User Guide](#-user-guide) · [Feature Roadmap](#-feature-roadmap) · [Safety](#-safety--recovery) · [Developer Guide](#️-installation--developer-guide) · [Community](#-community) · [Sponsor](#sponsor) · [Acknowledgments](#-acknowledgments)
 
 </div>
 
 ---
 
-## ✨ 功能亮点
+## ✨ Key Features
 
 > [!NOTE]
-> 当前插件处于积极开发阶段，已上线的核心功能均已在实机上验证稳定；菜单中其余入口为后续规划预留。
+> This plugin is under active development. Released features have been verified on real camera hardware; other entries in the menu are placeholders for upcoming updates.
 
-- 🎨 **电影胶片滤镜 & 二维调色盘**：免卡内置 78 款预设（默认 56 / 富士 12 / 阿莱 10），支持 9 项微调与 SD 卡热导入；长按 `Fn` 呼出二维调色盘与白平衡偏移，实时直出成片。
-- 🎞️ **4.9K 超采 & 3:2 Open Gate**：解锁 4.9K 超采（1080p 8bit/10bit 422、4K 8bit 420；机内回放预览暂只支持 8bit 420，422 需导出电脑播放）及 5.1K/4.1K 3:2 片门与零裁切全幅 2K，纯内存运行，不写闪存。
-- 👆 **原厂菜单 / Fn / 回放全触控**：补全一代 ZV-E10 原生触控操作，支持菜单翻页、弹窗点选及回放滑动切图、双击缩放与拖拽平移。
-- 🖥️ **仅作用于屏幕的实时校色**：只改善机背 LCD 观感（色温/色调/曲线/预设与原色对比），完全不影响照片 JPG/RAW 与视频原片。
-- 🔊 **自定义快门音 & 变焦拨杆快捷键**：支持连拍每帧发声、SD 卡 `.WAV` 导入，以及 W/T 变焦拨杆 11 项自定义快捷功能。
-- 📐 **构图参考线 & 5GHz Wi-Fi**：提供 12 档画幅遮罩与三分线，支持一键切换合规中国区 5GHz Wi-Fi。
-- 🛡️ **极简叠加 UI & 随时秒回原厂**：兼容按键/触控与 180° 翻转屏；拔卡或放入 `ZVP_OFF` 文件即可停用，菜单内可一键安全复位。
+- 🎨 **Film Color Filters & 2D Color Pad**: 78 card-free built-in presets (Default 56 / Fuji 12 / ARRI 10), 9-axis real-time tuning, and SD card hot-import; long-press `Fn` for a live 2D Color/Tone & WB Shift pad baked directly into SOOC shots.
+- 🎞️ **4.9K Oversampling & 3:2 Open Gate**: Unlocks 4.9K oversampling (1080p 8-bit/10-bit 4:2:2 & 4K 8-bit 4:2:0; in-camera playback preview currently supports 8-bit 4:2:0 only, 4:2:2 requires PC playback) plus 5.1K/4.1K 3:2 Open Gate and full-FOV 2K modes in RAM without touching flash.
+- 👆 **Full Stock Menu, Fn & Playback Touch**: Adds native touch navigation to the Gen 1 ZV-E10, including menu paging, popup lists, and playback swipe, double-tap zoom, and drag panning.
+- 🖥️ **LCD-Only Display Calibration**: Tunes rear-LCD color (temperature, tint, curves, presets, and one-tap compare) without altering recorded JPG/RAW stills or video files.
+- 🔊 **Custom Shutter Sounds & Zoom Lever Remap**: Per-frame burst shutter sounds via built-in or SD card `.WAV` files, plus 11 custom shortcuts mapped independently to the W/T zoom lever.
+- 📐 **Framing Guides & 5GHz Wi-Fi**: 12 aspect-ratio overlays with rule-of-thirds lines and a one-tap China-standard 5GHz Wi-Fi toggle.
+- 🛡️ **Clean Overlay UI & Instant Stock Recovery**: Flip-screen and button/touch friendly; remove the SD card or add a `ZVP_OFF` file to bypass on boot, or run Safe Reset anytime.
 
 ---
 
-## 🤖 如果你是 AI Agent，请看这里
+## 🤖 If You Are an AI Agent, Start Here
 
 > [!IMPORTANT]
-> **AI Agent 安装与运维入口**：本仓库已内置完整的安装规范与安全红线。
-> - 全局路由入口：[AGENTS.md](AGENTS.md)
-> - 安装与排错 Skill：[`.agents/skills/zve10-plugin-install/SKILL.md`](.agents/skills/zve10-plugin-install/SKILL.md)
+> **AI Agent Installation & Deployment Entry**: This repository ships a dedicated Agent Skill with full safety guardrails.
+> - Root routing guide: [AGENTS.md](AGENTS.md)
+> - Install & troubleshooting Skill: [`.agents/skills/zve10-plugin-install/SKILL.md`](.agents/skills/zve10-plugin-install/SKILL.md)
 >
-> **执行前必读**：如果你正在帮用户编译、校验或安装本插件到真机，请**先完整阅读** `SKILL.md` 中的检查清单与安全约束（包括：严禁并发执行 USB / `camtool` 命令、编译后必跑 `verify_elf_abi.py` 校验、先执行 `--check` 再 `--stage-tmp` 与 `--enable-preload`）。
+> **Read Before Acting**: If you are helping a user build, verify, or install this plugin onto their ZV-E10, **read `SKILL.md` in full first** and strictly follow its guardrails (never run concurrent USB / `camtool` processes, always validate newly built binaries with `verify_elf_abi.py`, and always run `--check` before `--stage-tmp` and `--enable-preload`).
 >
-> **普通用户小贴士**：不会手动命令行也没关系，直接让你的 AI 编程助手（如 Antigravity / Claude Code / Cursor 等）读取本项目的 `.agents/skills/zve10-plugin-install/SKILL.md` 并连接相机 USB，即可由 Agent **按你的语言偏好自动选择中文/英文版** 并一步步帮你完成检测与安装。
+> **Tip for End Users**: Not comfortable with command-line tools? Just connect your camera over USB and ask your AI coding assistant (Antigravity, Claude Code, Cursor, etc.) to follow `.agents/skills/zve10-plugin-install/SKILL.md` — it will **automatically pick the English (`--lang en`) or Chinese build based on your language** and guide you through the entire setup.
 
 ---
 
-## 📖 使用指南
+## 📖 User Guide
 
-### 1. 如何打开与操作菜单
-- **呼出 / 关闭菜单**：按下机身顶部 **C1 键** 即可显示或隐藏插件界面。
-- **防止日常误触**：在 **「设置与安全」** 中可将 C1 键模式切换为 **「长按 ≥500ms」**。开启后，短按 C1 仍保留你原来的相机功能，长按才呼出插件菜单。
-- **操作方式**：
-  - **触控操作**：直接点击按钮或上下滑动左侧菜单栏，支持翻折自拍时屏幕 180° 自动转向。
-  - **按键操作**：使用机身方向键、波轮及 `OK` 键均可流畅切换并设置所有功能。
+### 1. Opening & Navigating the Menu
+- **Toggle Menu**: Press the **C1 button** on top of your camera to show or hide the plugin menu.
+- **Avoid Accidental Presses**: Inside **Settings & Safety**, switch the C1 button mode to **Long-Press (≥500ms)** so a quick press keeps your original camera shortcut while a long press opens the plugin.
+- **Controls**:
+  - **Touch**: Tap buttons or swipe the left sidebar; touch coordinates automatically adapt when the screen is flipped 180° forward.
+  - **Physical Controls**: Navigate smoothly with the D-pad, control dials, and `OK` button.
 
-### 2. 如何导入自己的快门音效
-1. 准备一段 `.wav`（或 `.WAV`）格式的音频文件（可在仓库的 [assets/sounds/](assets/sounds/) 目录直接获取现成的机械快门和提示音示例）。
-2. 将音频文件放入 SD 卡的以下任意目录中（推荐第一个）：
+### 2. Adding Your Own Shutter Sounds
+1. Prepare a `.wav` (or `.WAV`) audio file. Ready-to-use sample files are available in [assets/sounds/](assets/sounds/).
+2. Copy the file into one of these folders on your SD card (the first path is recommended):
    ```text
    /PRIVATE/M4ROOT/GENERAL/SOUNDS/
    /PRIVATE/SONY/PRO/SOUNDS/
    /SOUNDS/
    ```
-3. 插卡开机后，进入插件的 **「快门音效」** 页面即可选中、试听并启用；开启 **「拍摄界面小悬浮窗」** 后，在拍照界面左上角就能一键切换不同音效。
+3. Insert the card, turn on the camera, and open **Shutter Sound** in the plugin menu to select, preview, and enable it. Turn on **Shooting Mini Widget** if you want quick switching right from the shooting screen.
 
 > [!TIP]
-> **音频格式小贴士**：请使用常见的**未压缩 PCM 编码 WAV 文件**（支持 `8/16/24/32-bit`、单/双声道、`8000–192000 Hz` 采样率），单个文件请控制在 **1 MB 以内、时长不超过 5 秒**（推荐 `0.1 ~ 1.5 秒`，连拍体验更佳）。
+> **Audio Requirements**: Use standard **uncompressed PCM WAV** files (`8/16/24/32-bit`, mono or stereo, `8000–192000 Hz`). Keep each file **under 1 MB and 5 seconds** (`0.1s – 1.5s` works best for continuous shooting).
 
-### 3. 如何导入自定义滤镜包
-1. 将通过 [tools/train_zve10_look.py](tools/train_zve10_look.py) 训练并由 [tools/pack_zplook.py](tools/pack_zplook.py) 打包的 `ZPLOOK01` 格式 `.zplook` 滤镜包放入 SD 卡以下任一目录（推荐第一个）：
+### 3. Hot-Importing Custom Filter Bundles
+1. Copy `ZPLOOK01`-formatted `.zplook` filter bundles (trained with [tools/train_zve10_look.py](tools/train_zve10_look.py) and packed via [tools/pack_zplook.py](tools/pack_zplook.py)) onto your SD card under any of these folders (the first path is recommended):
    ```text
    /ZVP/
    /PRIVATE/SONY/PRO/LUT/
    ```
-2. 进入插件 **「滤镜」** 页面，点击顶栏最右端 **SD 导入图标** 即可扫描、校验并热导入自定义 `.zplook` 包，也可随时在列表末尾的 **「内置默认」(56款)**、**「内置富士12」(12款)** 与 **「内置阿莱10」(10款)** 之间免卡一键切换。
+2. Open the **Filter** tab in the plugin menu and tap the **SD Import icon** on the far right of the top bar to scan, validate, and hot-load custom `.zplook` bundles, or switch between **Built-in Default (56 looks)**, **Built-in Fuji 12 (12 looks)**, and **Built-in ARRI 10 (10 looks)** at the bottom of the list anytime.
 
-### 4. 原厂菜单 & Fn 菜单全界面触控
-- 插件菜单隐藏时，直接触摸操作机身原生 **MENU 主菜单**（点选标签与页码点、左右滑翻页、点选行与二级弹窗、上下滑/点外部取消）与 **Fn 快捷网格**（点选切换、二次点击进入、点画面上方退出）。
-- 如需恢复原生无触控菜单体验，可在 **「设置」** 页随时关闭 **「原厂菜单/Fn触控」**。
+### 4. Native Stock Menu & Fn Touch Control
+- Whenever the plugin overlay is hidden, you can directly touch and swipe the stock **MENU** (tabs, page dots, horizontal swipe paging, rows, level-2 popups) and **Fn** 2×6 quick tiles.
+- You can toggle **Native Menu/Fn Touch** on or off anytime inside **Settings**.
 
-### 5. 附带镜头测试图与色彩标定图（`tools/`）
-仓库在 [`tools/`](tools/) 目录中直接附带了四张开箱即用的测试与标定图像，无需自行运行脚本即可使用：
-- **镜头畸变、锐度与微反差检测图**（由 [`tools/gen_lens_test_chart.py`](tools/gen_lens_test_chart.py) 生成，含 ISO 12233 风格斜边靶、西门子星标、畸变网格与灰阶条）：
-  - [`tools/lens_chart_3840x2160_16x9.png`](tools/lens_chart_3840x2160_16x9.png)：16:9 4K 显示器无损满屏版，适合电脑屏幕全屏显示并实拍对比镜片解析力、畸变及超采模式画质。
-  - [`tools/lens_chart_4500x3000_3x2.png`](tools/lens_chart_4500x3000_3x2.png)：3:2 全画幅拍照版，适合打印或与 3:2 Open Gate 构图对比测试。
-- **96 色块色彩标定靶图**（由 [`tools/color_calibration_target.py`](tools/color_calibration_target.py) 生成，含四角双环定位标、24 ColorChecker、24 色相环、24 灰阶与 24 3D 样点）：
-  - [`tools/calibration_target_1920x1080.png`](tools/calibration_target_1920x1080.png)：1920×1080 原始标定靶图，用于外部显示实拍采样与自定义滤镜训练对照。
-  - [`tools/DSC09999.JPG`](tools/DSC09999.JPG)：由 [`tools/export_zve10_dcf_jpg.py`](tools/export_zve10_dcf_jpg.py) 导出的 Sony ZV-E10 相册可回放标准 JPEG（`6000×3376` Baseline YUV 4:2:2，含完整 EXIF 与缩略图）；复制到 SD 卡 `/DCIM/100MSDCF/` 即可直接在相机回放中查看，配合「校色」页实时对比屏幕表现。
+### 5. Included Lens Test Charts & Color Calibration Targets (`tools/`)
+Four ready-to-use test and calibration images are included directly under [`tools/`](tools/) so you can use them right away without generating them yourself:
+- **Lens Sharpness, Distortion & Micro-Contrast Charts** (generated by [`tools/gen_lens_test_chart.py`](tools/gen_lens_test_chart.py), featuring ISO 12233-style slanted edges, Siemens stars, distortion grids, and grayscale ramps):
+  - [`tools/lens_chart_3840x2160_16x9.png`](tools/lens_chart_3840x2160_16x9.png): Lossless 16:9 4K monitor full-screen chart for testing sharpness/distortion or comparing Oversampling modes.
+  - [`tools/lens_chart_4500x3000_3x2.png`](tools/lens_chart_4500x3000_3x2.png): 3:2 full-frame chart for printing or comparing against 3:2 Open Gate framing.
+- **96-Patch Color Calibration Targets** (generated by [`tools/color_calibration_target.py`](tools/color_calibration_target.py), containing corner fiducials, 24 ColorChecker patches, 24 hue rings, 24 gray ramps, and 24 3D samples):
+  - [`tools/calibration_target_1920x1080.png`](tools/calibration_target_1920x1080.png): 1920×1080 master target for display capture sampling and custom filter training.
+  - [`tools/DSC09999.JPG`](tools/DSC09999.JPG): Camera-playable DCF/EXIF JPEG (`6000×3376` Baseline YUV 4:2:2 with thumbnail) exported via [`tools/export_zve10_dcf_jpg.py`](tools/export_zve10_dcf_jpg.py); copy it to `/DCIM/100MSDCF/` on your SD card to view it directly in ZV-E10 playback when tuning **Color Cal**.
 
 ---
 
-## 📋 功能进度
+## 📋 Feature Roadmap
 
-插件左侧当前包含 **10 个一级菜单入口**，并在路线图中规划新增 **超级连拍** 等功能：
+The main menu currently contains **10 entries**, with **Super Burst** planned next alongside existing film color, sound, framing, calibration, zoom lever, oversampling, Open Gate, and touch features:
 
-| 序号 | 菜单名称 | 状态 | 说明 |
+| # | Menu Entry | Status | Description |
 | :---: | :--- | :---: | :--- |
-| 1 | **滤镜** | ✅ 已可用 | 纯内存色彩管道：`56` 款默认 + `12` 款富士 + `10` 款阿莱三内置包 + 9 项实时微调 + 调色盘/WB 偏移 + SD `.zplook` 热导入 |
-| 2 | **快门音** | ✅ 已可用 | 内置 2 款预设 + SD 卡 WAV + 连拍每帧发声 + 拍摄悬浮窗快速试听切换 |
-| 3 | **比例** | ✅ 已可用 | 12 档构图纵横比遮罩、透明压暗调节与三分辅助线 |
-| 4 | **超采** | ✅ 已可用 | 4.9K 超采模式：1080p `8bit/10bit 422 (100M/150M/200M)` 与 4K `8bit 420 (150M)`，2 级弹窗按色深/采样/码率分类选择，纯 RAM 注入（**机内回放预览暂只支持 8bit 420，422 需导出电脑观看**） |
-| 5 | **片门** | ✅ 已可用 | Open Gate 3:2 片门：`5.1K / 4.1K 真 3:2` 与零裁切 `1.00×` 全幅 2K `24p` / `25/30p` 三档，纯 RAM 注入 |
-| 6 | **校色** | ✅ 已可用 | 11-bit 硬件显示管线实时校色（分亮度独立校色 + 原生亮度控制 + 8 项参数 + 5 预设 + 一键对比原色 + `.data` 源模板固化零闪回），仅影响机背屏显 |
-| 7 | **拨杆** | ✅ 已可用 | 机身变焦拨杆 W/T 端 11 项自定义功能重映射（回放界面保留原厂放大/缩略图） |
-| 8 | **cRAW** | 🧪 实验阶段 | 2K cRAW 纯内存录制测试入口与遥测状态监测 |
-| 9 | **外录** | 🚧 规划中 | 菜单已预留位置，功能正在开发中 |
-| 10 | **设置** | ✅ 已可用 | 5GHz Wi-Fi 一键开关（中国区标准）、C1 按键唤醒切换、翻转屏触控适配、原厂菜单/Fn 全界面触控开关、一键安全复位 |
-| — | **超级连拍** | 🚧 规划中 | 超级连拍模式，功能规划开发中（路线图新增项） |
+| 1 | **Filter (`Filter`)** | ✅ Ready | In-memory color pipeline: 56-look Default + 12-look Fuji + 10-look ARRI built-ins, 9-axis tuning, Palette/WB pad, SD `.zplook` hot-import |
+| 2 | **Shutter Sound** | ✅ Ready | 2 built-in presets, SD WAV, per-frame burst trigger, and shooting mini widget |
+| 3 | **Aspect Ratio** | ✅ Ready | 12 framing ratio masks, adjustable opacity, and rule-of-thirds guides |
+| 4 | **Oversampling** | ✅ Ready | 4.9K oversampling modes: 1080p `8-bit/10-bit 422 (100M/150M/200M)` and 4K `8-bit 420 (150M)` with popup selector, RAM-only patch (**in-camera playback preview currently supports 8-bit 4:2:0 only; 4:2:2 requires PC playback**) |
+| 5 | **Open Gate** | ✅ Ready | 3:2 Open Gate modes: `5.1K / 4.1K True 3:2` and full-FOV `1.00×` 2K `24p` / `25/30p` (RAM-only patch) |
+| 6 | **Color Calibration** | ✅ Ready | 11-bit LCD-only display calibration (per-brightness tone curves, native brightness control, 8 axes, 5 presets, one-tap compare, `.data` source patching) |
+| 7 | **Zoom Lever** | ✅ Ready | 11 custom actions mapped independently to W/T zoom lever ends (stock playback zoom preserved) |
+| 8 | **2K cRAW (`cRAW`)** | 🧪 Experimental | Experimental 2K in-memory cRAW test controls and telemetry |
+| 9 | **USB Recording** | 🚧 Planned | Reserved menu slot; coming in a future update |
+| 10 | **Settings** | ✅ Ready | 5GHz Wi-Fi toggle (China Auto), C1 trigger mode, 180° flip adaptation, Native Menu/Fn touch toggle, and full safe reset |
+| — | **Super Burst (`Super Burst`)** | 🚧 Planned | High-speed continuous burst feature; in planning & development (roadmap item) |
 
 ---
 
-## 🛡️ 安全保障
+## 🛡️ Safety & Recovery
 
-本插件在设计时将**相机安全与可逆性**放在首位，提供三种零门槛回退原厂的方式：
+Safety and reversibility come first. You can return to 100% stock camera behavior at any time in three easy ways:
 
-1. **拔卡即停**：开机时若未检测到 SD 卡，插件会自动保持休眠，相机以 100% 原厂状态启动。
-2. **SD 卡开关（`ZVP_OFF`）**：在 SD 卡根目录新建一个名为 `ZVP_OFF`（无后缀名）的空文件，开机后插件会自动禁用，适合临时借给他人或不想加载插件时使用。
-3. **界面一键安全复位**：在 **「设置与安全」** 页面，3 秒内连续点击两次 **「安全复位」**，即可将滤镜与调色盘、屏幕校色、5GHz Wi-Fi、快门音效和按键设置全部还原为原厂默认状态。
+1. **No Card, No Plugin**: If no SD card is inserted at boot, the plugin stays completely inactive.
+2. **SD Card Kill-Switch (`ZVP_OFF`)**: Create an empty file named `ZVP_OFF` (no extension) in the root folder of your SD card to disable the plugin on startup.
+3. **One-Click Safe Reset**: In **Settings & Safety**, tap **Safe Reset** twice within 3 seconds to revert Filters/Palette, Display Calibration, Wi-Fi settings, shutter sounds, and button preferences back to stock defaults.
 
 > [!CAUTION]
-> **免责声明**：本插件属于非官方扩展工具，仅适用于第一代 **Sony ZV-E10 (`ILCE-ZV-E10`)**，不支持 ZV-E10 II 等其他型号。使用前请妥善备份个人设置，使用过程中产生的一切风险由使用者自行承担。
+> **Disclaimer**: This is an unofficial experimental plugin built exclusively for the first-generation **Sony ZV-E10 (`ILCE-ZV-E10`)**. It does not support the ZV-E10 II or other camera models. Back up your camera settings before use; you assume all risks.
 
 ---
 
-## 🛠️ 安装与开发者说明
+## 🛠️ Installation & Developer Guide
 
-> 现阶段通过电脑 USB 连接相机部署到 `/log/libzve10plugin.so`，由原生 `dmode=3p`（`preload`）引导加载。由于零售机 `2.02 / 2.03` 默认的 `warm.mode=2` 暖启动会跳过 `bootin.elf` 引导加载器导致重启后不生效，需要开机自动持久生效并保持 ~1 秒快启时，可使用工具链提供的 `--enable-coldboot`（先备份再安全切换为 `warm.mode=0`），随时也可一键还原。
+> Deployment is performed over USB to `/log/libzve10plugin.so` via stock `dmode=3p` (`preload`). Because stock `2.02 / 2.03` retail firmware defaults to warm-boot (`warm.mode=2`), which skips `bootin.elf` and bypasses `preload` across reboots, run `--enable-coldboot` (which backs up `/setting/kemco.txt` locally first and safely flips `warm.mode` to `0` with SHA-256 verification) for ~1s persistent cold-boot loading across reboots, and revert anytime with `--restore-warmboot`.
 
 > [!WARNING]
-> **Windows 连机驱动与屏幕提示必读**：
-> 1. **首次连接请安装双 PID `libusbK` 驱动**：下载 [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe)，相机开机且 USB 模式设为 **大容量存储 (Mass Storage)**（若为 MTP / PC遥控 `0x0994` 请先改回大容量存储）后接上电脑；在 Zadig 勾选 `Options -> List All Devices`，为相机日常存储设备 **`054C:0D95`** 与切入 Sony 服务模式后的 **`054C:0336`** 安装 **`libusbK`** 驱动。
-> 2. **切勿拔掉数据线**：连接 USB 或通信期间，若相机屏幕弹出 **「请检查所连接的设备」**，这属于**完全正常的联机现象，绝对不能拔掉数据线**，保持连接继续操作即可。
-> 3. **兼容固件 `2.01 / 2.02 / 2.03`**：部署脚本已统一通过 Jiritsu (`/tmp/jiritsu/`) 通道收发文件，自动绕开 `2.03` 固件禁用的旧 `0xff01` 通道与机端缺失的 `od` 工具。
+> **Important USB Driver & On-Camera Prompt Notice (Windows)**:
+> 1. **Install `libusbK` for Both USB PIDs via Zadig**: Download [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe), set the camera USB Connection to **Mass Storage** (if stuck in MTP / PC Remote `0x0994`, switch back to Mass Storage first), enable `Options -> List All Devices` in Zadig, and install **`libusbK`** for both the Mass Storage PID (**`054C:0D95`**) and the Sony Service Mode PID (**`054C:0336`**).
+> 2. **Do NOT Unplug the Cable**: When connecting USB or communicating with the camera, seeing **"Check the connected device"** / **「Check the connected device」** on the camera screen is **completely normal — NEVER unplug the USB cable**. Keep it connected and proceed.
+> 3. **Firmware `2.01 / 2.02 / 2.03` Compatible**: Staging and probe commands use the Jiritsu (`/tmp/jiritsu/`) staging channel rather than `0xff01 FileControl` (disabled on `2.03`) and do not rely on on-camera `od`.
 
 <details>
-<summary><b>点此展开：编译环境、测试命令、相机载入与项目目录（面向开发者与进阶用户）</b></summary>
+<summary><b>Click to expand: Build instructions, tests, USB staging commands & repository structure</b></summary>
 
-### 1. 环境准备
-- **仅直接推送使用**：安装 [`uv`](https://docs.astral.sh/uv/)，并使用 `git clone --recursive`（或运行 `git submodule update --init third_party/camtool third_party/pmca`）获取内置调试工具与认证层，即可直接推送双语预编译产物：
-  - **简体中文版（默认）**：[`prebuilt/libzve10plugin.so`](prebuilt/libzve10plugin.so)
-  - **英文轻量版**：[`prebuilt/libzve10plugin-en.so`](prebuilt/libzve10plugin-en.so)（裁剪中文字库，体积更小）
-- **自行修改编译**（可选）：
-  - 主机测试：Linux / WSL2（`cmake`、`gcc`）
-  - 交叉编译：`arm-linux-gnueabi-gcc` / `arm-linux-gnueabi-g++`
-  - 拉取全部子模块源码（LVGL `v9.2.2` + Camtool + PMCA）：`git clone --recursive ...` 或运行 `git submodule update --init --recursive`
+### 1. Prerequisites
+- **Direct Camera Loading (No Compiler Needed)**: Install [`uv`](https://docs.astral.sh/uv/) and clone with `--recursive` (or run `git submodule update --init third_party/camtool third_party/pmca`) to fetch the bundled USB debugger and auth layer, then push either prebuilt binary:
+  - **English Lightweight Build**: [`prebuilt/libzve10plugin-en.so`](prebuilt/libzve10plugin-en.so) (strips CJK glyph bitmaps, compact footprint)
+  - **Simplified Chinese Build (Default)**: [`prebuilt/libzve10plugin.so`](prebuilt/libzve10plugin.so)
+- **Building from Source (Optional)**:
+  - Host tests: Linux / WSL2 (`cmake`, `gcc`)
+  - ARM cross-build: `arm-linux-gnueabi-gcc` / `arm-linux-gnueabi-g++`
+  - Fetch all submodules (LVGL `v9.2.2` + Camtool + PMCA): `git clone --recursive ...` or run `git submodule update --init --recursive`
 
-### 2. 主机单元测试与交叉编译（可选）
+### 2. Build & Verify (Optional)
 ```bash
-# 1. 拉取 LVGL 子模块（仅重新编译需要）
+# 1. Fetch LVGL submodule (required only when building from source)
 git submodule update --init --recursive
 
-# 2. 运行主机端单元测试
+# 2. Run host unit tests
 cmake -S . -B build-host -DZVP_BUILD_HOST_TESTS=ON
 cmake --build build-host -j
 ctest --test-dir build-host --output-on-failure
 
-# 3. 交叉编译适用于 ZV-E10 的 ARMv7 软浮点库（中文默认 / 英文版加 -DZVP_LANG_EN=ON）
-cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake
-cmake --build build-arm -j
-
+# 3. Cross-compile for ZV-E10 (ARMv7 soft-float: add -DZVP_LANG_EN=ON for English UI)
 cmake -S . -B build-arm-en -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_EN=ON
 cmake --build build-arm-en -j
+
+# Or Chinese build:
+cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake
+cmake --build build-arm -j
 ```
 ```powershell
-# 校验 ELF 与 glibc 2.11.2 兼容性（可校验 build-arm* 或 prebuilt 中英文产物）
-uv run --with pyelftools python tools/verify_elf_abi.py prebuilt/libzve10plugin.so
+# Verify ELF & glibc 2.11.2 ABI compatibility (English or Chinese build)
 uv run --with pyelftools python tools/verify_elf_abi.py prebuilt/libzve10plugin-en.so
+uv run --with pyelftools python tools/verify_elf_abi.py prebuilt/libzve10plugin.so
 
-# 若修改了 UI 文案，重新生成中英文子集字库
+# Regenerate ZH & EN subset fonts if UI strings were edited
 uv run --with pillow python tools/gen_zh_font.py
 ```
 
-越南语界面需从源码构建（`-DZVP_LANG_VI=ON`，构建目录 `build-arm-vi`）。
-`--lang vi` 选择该本地构建。参见[英文构建说明](README.en.md#2-build--verify-optional)。
+The Vietnamese UI is a source build. Configure a separate directory with
+`-DZVP_LANG_VI=ON` with `ZVP_LANG_EN` disabled.
 
-### 3. 通过电脑连接相机载入体验
-部署脚本支持 `--lang zh`（中文默认）与 `--lang en`（英文轻量版），会自动优先选用对应的本地 `build-arm*` 编译产物，若未编译则回退使用 `prebuilt/libzve10plugin.so` 或 `prebuilt/libzve10plugin-en.so`，并自动调用内置子模块 `third_party/camtool/cam.py`（也可通过 `--cam-py` / `ZVP_CAM_PY` 指定其他路径）。
+```bash
+cmake -S . -B build-arm-vi -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake -DZVP_LANG_VI=ON
+cmake --build build-arm-vi -j
+```
 
-1. **配置 Windows USB 驱动（首次需要）**：下载并运行 [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe)，相机开机且 USB 连接模式设为 **大容量存储** 后接上电脑；在 Zadig 勾选 `Options -> List All Devices`，为 **`054C:0D95`** 与服务模式 **`054C:0336`** 安装 **`libusbK`** 驱动。
-2. **连接注意**：相机屏幕出现 **「请检查所连接的设备」** 时**属于正常现象，绝对不能拔掉数据线**！保持联机依次执行下列命令：
+The language selector `--lang vi` uses `build-arm-vi/libzve10plugin.so`.
+The generated Vietnamese fonts are included. To regenerate them, pass the
+[Barlow Semi Condensed Regular font](https://github.com/google/fonts/blob/a04e6ec99c9aed70c07bcefd8ef4de8b17673cdc/ofl/barlowsemicondensed/BarlowSemiCondensed-Regular.ttf)
+to `python tools/gen_zh_font.py --vi-font PATH_TO_TTF` with Pillow installed.
+
+### 3. Load onto Camera via USB
+The helper script supports `--lang en` (English UI) and `--lang zh` (Chinese default), preferring matching local `build-arm*` outputs and falling back to [`prebuilt/libzve10plugin-en.so`](prebuilt/libzve10plugin-en.so) or [`prebuilt/libzve10plugin.so`](prebuilt/libzve10plugin.so), using `third_party/camtool/cam.py` (overridable via `--cam-py` / `ZVP_CAM_PY`).
+
+1. **Install Windows USB Driver (First Time)**: Download [`zadig-2.9.exe`](https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe), turn on your camera with USB Connection set to **Mass Storage**, connect it to the PC, enable `Options -> List All Devices` in Zadig, and install **`libusbK`** for both **`054C:0D95`** and Service Mode **`054C:0336`**.
+2. **Keep Cable Connected**: If the camera screen displays **"Check the connected device"** (**「请检查所连接的设备」**), this is **normal — do NOT unplug the USB cable**. Proceed with the commands below:
 
 ```powershell
-# 1. 检查相机连接状态、warm.mode 与固件校验字节（只读，兼容 2.02/2.03）
+# 1. Check connection, warm.mode, and firmware bytes (read-only, 2.02/2.03 safe)
 uv run python tools/probe_zve10_runtime.py --check
 
-# 2. 查看当前 preload、warm.mode 与开机看门狗状态（只读）
+# 2. Check current preload, warm.mode, and boot guard counters (read-only)
 uv run python tools/probe_zve10_runtime.py --preload-status
 
-# 3. 自动清理机端旧文件与日志，并上传插件到 /log/libzve10plugin.so（自动走 Jiritsu 通道并校验 ABI；英文版加 --lang en）
-uv run python tools/probe_zve10_runtime.py --lang zh --stage-tmp
+# 3. Clean stale files/logs on camera and push plugin to /log/libzve10plugin.so (use --lang zh for Chinese UI)
+uv run python tools/probe_zve10_runtime.py --lang en --stage-tmp
 
-# 4. 启用原生 preload 引导（重启相机后生效）
+# 4. Enable preload (takes effect after reboot)
 uv run python tools/probe_zve10_runtime.py --enable-preload
 
-# 5. （可选，2.02/2.03 零售机开启约 1 秒冷启持久化）备份 /setting/kemco.txt 并安全切为 warm.mode=0
+# 5. (Optional, ~1s persistent cold-boot on retail 2.02/2.03) Back up /setting/kemco.txt & switch warm.mode=0
 uv run python tools/probe_zve10_runtime.py --enable-coldboot
 
-# 6. 重启相机并等待重新连线
+# 6. Reboot camera and wait for reconnection
 uv run python tools/probe_zve10_runtime.py --reboot
 
-# 7. 查看运行日志（若之前触发看门狗熔断可用 --reset-boot-guard 清理计数）
+# 7. View runtime logs (use --reset-boot-guard if watch-dog tripped during testing)
 uv run python tools/probe_zve10_runtime.py --logs
 
-# 8. 关闭注入并恢复原厂启动（随后 --reboot 重启生效；如改过冷启动可用 --restore-warmboot 恢复 warm.mode=2）
+# 8. Disable preload and restore stock boot (plus --restore-warmboot if warm.mode=0 was enabled)
 uv run python tools/probe_zve10_runtime.py --disable-preload
 uv run python tools/probe_zve10_runtime.py --restore-warmboot
 ```
 
-> **提示**：切勿同时并发运行多个 `camtool` / USB 命令，推送、重启与拉取日志请依次执行。
+> **Important**: Never run multiple `camtool` / USB commands concurrently. Always serialize stage, reboot, and log commands.
 
-### 4. 目录结构
+### 4. Repository Structure
 ```text
 ZVE10-Plugin/
-├── .agents/skills/          # AI Agent 自动化安装与运维 Skill
+├── .agents/skills/          # AI Agent automated install & troubleshooting skill
 ├── assets/
-│   ├── lut/                 # 内置 .zplook 滤镜集合包 (ZPLOOK01)
-│   └── sounds/              # 示例 WAV 快门音效与说明
-├── cmake/                   # 交叉编译工具链与符号脚本
+│   ├── lut/                 # Built-in .zplook filter bundles (ZPLOOK01)
+│   └── sounds/              # Sample WAV shutter sounds & placement guide
+├── cmake/                   # Cross-build toolchain & version scripts
 ├── docs/
-│   ├── assets/              # 静态图片资源
-│   ├── zve10_calibrated_response.json  # 实机标定色彩响应模型
-│   └── zve10_color_pipeline_map.md     # av-cam.bin 色彩管道逆向映射表
-├── include/                 # 核心头文件
-├── liro/                    # 2K cRAW 与色彩管线纯内存钩子工程与链接脚本
-├── prebuilt/                # 预编译好的相机端共享库 (libzve10plugin.so / libzve10plugin-en.so)
-├── src/                     # 插件源码与生成字体
-├── tests/                   # 单元测试
+│   ├── assets/              # Static image assets
+│   ├── zve10_calibrated_response.json  # Calibrated camera color response model
+│   └── zve10_color_pipeline_map.md     # av-cam.bin color pipeline RE map
+├── include/                 # Core headers
+├── liro/                    # 2K cRAW & color pipeline in-memory hook assembly & linker scripts
+├── prebuilt/                # Prebuilt camera libraries (libzve10plugin.so / libzve10plugin-en.so)
+├── src/                     # Plugin sources & generated UI fonts
+├── tests/                   # Host unit tests
 ├── third_party/
-│   ├── camtool/             # Sony-ZVE-10-Camtool USB 调试工具 (Git Submodule)
-│   ├── lvgl/                # LVGL v9.2.2 界面库 (Git Submodule)
-│   └── pmca/                # Sony-PMCA-RE USB 认证层依赖 (Git Submodule)
-├── tools/                   # 滤镜训练/打包、字库生成、ABI 校验、部署与标定图工具
-│   ├── calibration_target_1920x1080.png  # 96 色块色彩标定靶图 (1920x1080)
-│   ├── DSC09999.JPG                      # 相机相册可回放标准 EXIF 标定图 (6000x3376)
-│   ├── lens_chart_3840x2160_16x9.png     # 16:9 4K 镜头锐度/畸变检测图
-│   └── lens_chart_4500x3000_3x2.png      # 3:2 全画幅镜头锐度/畸变检测图
-├── AGENTS.md                # AI Agent 入口与安全守则
+│   ├── camtool/             # Sony-ZVE-10-Camtool USB debugger (Git Submodule)
+│   ├── lvgl/                # LVGL v9.2.2 graphics library (Git Submodule)
+│   └── pmca/                # Sony-PMCA-RE USB auth dependency (Git Submodule)
+├── tools/                   # Filter training/packing, font generator, ABI checker, deploy & target tools
+│   ├── calibration_target_1920x1080.png  # 96-patch color calibration target (1920x1080)
+│   ├── DSC09999.JPG                      # Camera-playable DCF/EXIF target JPEG (6000x3376)
+│   ├── lens_chart_3840x2160_16x9.png     # 16:9 4K lens sharpness & distortion test chart
+│   └── lens_chart_4500x3000_3x2.png      # 3:2 full-frame lens sharpness & distortion test chart
+├── AGENTS.md                # AI Agent routing & safety guardrails
 ├── CMakeLists.txt
 ├── LICENSE
-├── THIRD_PARTY_LICENSES.md  # 第三方开源组件版权与许可声明
+├── THIRD_PARTY_LICENSES.md  # Third-party license notices
 ├── lv_conf.h
 ├── README.md
 └── README.en.md
@@ -254,42 +265,42 @@ ZVE10-Plugin/
 
 ---
 
-## 🤝 社区交流
+## 🤝 Community
 
-欢迎加入 Discord 社区交流使用体验、反馈问题或讨论新功能想法：
+Have feedback, feature ideas, or questions? Come chat with us on Discord:
 
 <p>
-  <a href="https://discord.gg/wdF3y3xCYR"><img src="https://img.shields.io/badge/Discord-加入交流群-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="28" alt="Discord"></a>
+  <a href="https://discord.gg/wdF3y3xCYR"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="28" alt="Discord"></a>
 </p>
 
 ---
 
-## 赞助支持
+## Sponsor
 
-如果本项目对你开展索尼相机固件逆向或插件开发研究有所帮助，欢迎通过微信或支付宝扫码赞助支持——**希望多多赞助 token 费用**，用于持续推进 AI 辅助逆向分析、工程开发与设备测试开销：
+If this project helps your research in Sony camera reverse engineering or cross-generation firmware porting, feel free to support ongoing R&D, hardware wear, and **AI token costs** via WeChat Pay or Alipay:
 
-| 微信支付 (WeChat Pay) | 支付宝 (Alipay) |
+| WeChat Pay | Alipay |
 | :---: | :---: |
-| <img src="docs/assets/sponsor-wechat.jpg" width="220" alt="微信赞助"> | <img src="docs/assets/sponsor-alipay.jpg" width="220" alt="支付宝赞助"> |
+| <img src="docs/assets/sponsor-wechat.jpg" width="220" alt="WeChat Sponsor"> | <img src="docs/assets/sponsor-alipay.jpg" width="220" alt="Alipay Sponsor"> |
 
 ---
 
-## 🙏 致谢开源项目
+## 🙏 Acknowledgments
 
-本项目的实现离不开以下优秀开源项目的技术启发与参考：
+This project builds on the research and open-source contributions of:
 
-| 项目 | 开源协议 | 贡献与参考内容 |
+| Project | License | Reference |
 | :--- | :---: | :--- |
-| [Erlla/sony-a7m4-custom-firmware](https://github.com/erlla/sony-a7m4-custom-firmware) | `GPL-3.0` | 索尼快门音频编码、示例 WAV 音效及电影色彩管线与滤镜实现研究参考 |
-| [nolan2628/ZVE10-Astra-Public](https://github.com/nolan2628/ZVE10-Astra-Public) | `MIT` | ZV-E10 屏幕叠加层绘制与按键触控框架基础 |
-| [dino2048/ZV-E10-5GHz-WiFi-Unlock](https://github.com/dino2048/ZV-E10-5GHz-WiFi-Unlock) | `MIT` | 一代 ZV-E10 原生 5GHz Wi-Fi 频段与信道解锁参考 |
-| [ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research) | `MIT` | ZV-E10 原厂主菜单与 Fn 菜单全界面触控 (`MTF2`) 逆向研究与验证 |
-| [nolan2628/Sony-ZVE-10-Camtool](https://github.com/nolan2628/Sony-ZVE-10-Camtool) | `See repo` | ZV-E10 USB 调试、文件推送与重启通道（内置为 `third_party/camtool` 子模块） |
-| [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) | `MIT` | Sony USB MSC/Senser 握手与服务认证底层库（内置为 `third_party/pmca` 子模块） |
-| [lvgl/lvgl](https://github.com/lvgl/lvgl) | `MIT` | 驱动相机屏幕悬浮菜单的轻量级图形界面库 |
+| [Erlla/sony-a7m4-custom-firmware](https://github.com/erlla/sony-a7m4-custom-firmware) | `GPL-3.0` | Sony audio encoding, sample WAV sounds, and film color pipeline & filter implementation reference |
+| [nolan2628/ZVE10-Astra-Public](https://github.com/nolan2628/ZVE10-Astra-Public) | `MIT` | ZV-E10 on-screen overlay rendering and input foundation |
+| [dino2048/ZV-E10-5GHz-WiFi-Unlock](https://github.com/dino2048/ZV-E10-5GHz-WiFi-Unlock) | `MIT` | Gen 1 ZV-E10 native 5GHz Wi-Fi & channel unlock reference |
+| [ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research) | `MIT` | ZV-E10 native MENU & Fn touch integration (`MTF2`) RE and port reference |
+| [nolan2628/Sony-ZVE-10-Camtool](https://github.com/nolan2628/Sony-ZVE-10-Camtool) | `See repo` | ZV-E10 USB service-mode debugger, file staging, and reboot toolkit (`third_party/camtool` submodule) |
+| [ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) | `MIT` | Sony USB MSC/Senser authentication & transport library (`third_party/pmca` submodule) |
+| [lvgl/lvgl](https://github.com/lvgl/lvgl) | `MIT` | Lightweight embedded UI library powering the overlay menu |
 
 ---
 
 <div align="center">
-本项目原创代码与文档基于 <a href="LICENSE">GNU GPLv3</a> 开源 · 引用的第三方组件遵循 <a href="THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a> 与各自开源协议
+Original code and docs are licensed under the <a href="LICENSE">GNU GPLv3</a> · Third-party components retain <a href="THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a> and their respective licenses
 </div>
