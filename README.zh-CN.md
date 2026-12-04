@@ -15,7 +15,9 @@
   <a href="#赞助支持"><img src="https://img.shields.io/badge/赞助-Token%20支持-ff69b4?style=flat-square&logo=githubsponsors&logoColor=white" height="20" alt="赞助支持"></a>
 </p>
 
-[English](README.en.md) · **简体中文** · [Tiếng Việt](README.vi.md)
+[English](README.md) · **简体中文** · [Tiếng Việt](README.vi.md)
+
+> 说明：这是原始简体中文 README 的保留副本。本英文优先分支默认构建和部署英文 UI；如需中文 UI，请构建时显式设置 -DZVP_LANG_EN=OFF，并在部署时使用 --lang zh。
 
 [功能亮点](#-功能亮点) · [AI Agent 安装](#-如果你是-ai-agent请看这里) · [使用指南](#-使用指南) · [功能进度](#-功能进度) · [安全保障](#-安全保障) · [开发者说明](#️-安装与开发者说明) · [社区交流](#-社区交流) · [赞助支持](#赞助支持) · [致谢](#-致谢开源项目)
 
