@@ -5,15 +5,15 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 14)
 
-option(ZVP_BUILD_HOST_TESTS "构建主机端单元测试" OFF)
-option(ZVP_LANG_EN "构建英文版 UI 插件" OFF)
+option(ZVP_BUILD_HOST_TESTS "Build host-side unit tests" OFF)
+option(ZVP_LANG_EN "Build the English UI plugin by default" ON)
 option(ZVP_LANG_VI "Build the Vietnamese UI" OFF)
-option(ZVP_ENABLE_CAPTURE_PROBE "启用静态拍照逆向测绘探针 LD_PRELOAD 钩子" OFF)
+option(ZVP_ENABLE_CAPTURE_PROBE "Enable the still-capture reverse-engineering probe hook" OFF)
 if(ZVP_LANG_EN AND ZVP_LANG_VI)
-    message(FATAL_ERROR "Select only one UI language")
+    message(FATAL_ERROR "Select only one UI language. For Vietnamese, configure with -DZVP_LANG_VI=ON -DZVP_LANG_EN=OFF.")
 endif()
 
-# 与宿主单元测试共享的纯 C 逻辑源文件（无相机平台强耦合）
+# Pure C logic shared with host-side tests (no camera-platform dependencies)
 set(ZVP_LOGIC_SOURCES
     src/zvp_gate.c
     src/zvp_wifi5g.c
@@ -30,7 +30,7 @@ set(ZVP_LOGIC_SOURCES
     src/zvp_menu_touch.c
 )
 
-# 相机端完整运行时注入库 libzve10plugin.so（仅在完整构建时编译 LVGL）
+# Full camera runtime injection library; LVGL is built only for camera builds
 if(NOT ZVP_BUILD_HOST_TESTS)
     set(LV_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h" CACHE PATH "" FORCE)
     set(LV_CONF_BUILD_DISABLE_THORVG_INTERNAL ON CACHE BOOL "" FORCE)
@@ -39,7 +39,7 @@ if(NOT ZVP_BUILD_HOST_TESTS)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lvgl/CMakeLists.txt")
-        message(FATAL_ERROR "未找到 third_party/lvgl 源码，请先在仓库根目录运行: git submodule update --init --recursive")
+        message(FATAL_ERROR "third_party/lvgl is missing. Run: git submodule update --init --recursive")
     endif()
     add_subdirectory(third_party/lvgl)
 
@@ -52,7 +52,7 @@ if(NOT ZVP_BUILD_HOST_TESTS)
         -ffunction-sections
         -fdata-sections
     )
-    # 编译期构造 GLIBC_2.4 libdl.so.2 符号归属桩，防止新工具链将 dlsym 绑定至 libc.so.6 (GLIBC_2.34)
+    # Provide a GLIBC_2.4 libdl.so.2 symbol shim so newer toolchains do not bind dlsym to libc.so.6 (GLIBC_2.34)
     add_library(zvp_dl_stub SHARED cmake/dl_stub.c)
     set_target_properties(zvp_dl_stub PROPERTIES
         OUTPUT_NAME "dl"
@@ -139,7 +139,7 @@ if(NOT ZVP_BUILD_HOST_TESTS)
     )
 endif()
 
-# 主机端逻辑单元测试可执行文件
+# Host-side logic unit-test executables
 if(ZVP_BUILD_HOST_TESTS)
     enable_testing()
     add_executable(test_zvp_logic
