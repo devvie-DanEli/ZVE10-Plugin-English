@@ -33,14 +33,29 @@ BUILD_SO = os.path.join(REPO_ROOT, "build-arm", "libzve10plugin.so")
 PREBUILT_SO = os.path.join(REPO_ROOT, "prebuilt", "libzve10plugin.so")
 BUILD_SO_EN = os.path.join(REPO_ROOT, "build-arm-en", "libzve10plugin.so")
 PREBUILT_SO_EN = os.path.join(REPO_ROOT, "prebuilt", "libzve10plugin-en.so")
-DEFAULT_SO = BUILD_SO if os.path.isfile(BUILD_SO) else PREBUILT_SO
+def _cmake_option_enabled(build_dir: str, option_name: str) -> bool:
+    """Return True only when the build directory explicitly enables an option."""
+    cache_path = os.path.join(build_dir, "CMakeCache.txt")
+    try:
+        with open(cache_path, "r", encoding="utf-8", errors="replace") as cache:
+            expected = f"{option_name}:BOOL=ON"
+            return any(line.strip() == expected for line in cache)
+    except OSError:
+        return False
 
 
-def resolve_default_so(lang: str = "zh") -> str:
+def resolve_default_so(lang: str = "en") -> str:
     if lang == "vi":
         return os.path.join(REPO_ROOT, "build-arm-vi", "libzve10plugin.so")
     if lang == "en":
-        return BUILD_SO_EN if os.path.isfile(BUILD_SO_EN) else PREBUILT_SO_EN
+        if os.path.isfile(BUILD_SO_EN):
+            return BUILD_SO_EN
+        # Since English is now the CMake default, use build-arm only when its
+        # cache confirms it was configured with English enabled. This avoids
+        # accidentally staging an older Chinese build from a reused directory.
+        if os.path.isfile(BUILD_SO) and _cmake_option_enabled(os.path.join(REPO_ROOT, "build-arm"), "ZVP_LANG_EN"):
+            return BUILD_SO
+        return PREBUILT_SO_EN
     return BUILD_SO if os.path.isfile(BUILD_SO) else PREBUILT_SO
 BACKUP_KEMCO_DIR = os.path.join(REPO_ROOT, "backups", "kemco")
 
@@ -748,11 +763,11 @@ def cmd_reboot(wait_sec: int = 30) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="ZV-E10 真机运行时探测与安装工具 (2.02 / 2.03)")
-    parser.add_argument("--lang", choices=["zh", "en", "vi"], default="zh",
-                        help="选择默认 UI 语言版本 (zh=中文默认, en=英文轻量版, vi=越南语本地构建；未显式传 --so 时生效)")
-    parser.add_argument("--so", default=None, help="显式指定 .so 路径 (默认按 --lang 自动选择 build-arm* 或 prebuilt)")
-    parser.add_argument("--cam-py", default=None, help="显式指定 camtool cam.py 路径 (默认自动查找)")
+    parser = argparse.ArgumentParser(description="ZV-E10 runtime diagnostics and guided deployment tool (firmware 2.02 / 2.03)")
+    parser.add_argument("--lang", choices=["zh", "en", "vi"], default="en",
+                        help="UI language/build to stage (en=English default, zh=Simplified Chinese, vi=local Vietnamese build; used unless --so is provided)")
+    parser.add_argument("--so", default=None, help="Explicitly select the plugin .so file (otherwise selected automatically from build-arm* or prebuilt by --lang)")
+    parser.add_argument("--cam-py", default=None, help="Explicit path to camtool cam.py (auto-discovered when omitted)")
     parser.add_argument("--check", action="store_true", help="检查 USB 通道、warm.mode 与固件校验字节")
     parser.add_argument("--preload-status", action="store_true", help="查看 dmode/preload/kemco/boot_guard 状态")
     parser.add_argument("--clean", action="store_true", help="清理机端旧版插件、临时残留与历史日志")
