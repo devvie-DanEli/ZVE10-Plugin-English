@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.scan_opengate_path_a_target import (
     AVCAM_PA_BASE,
@@ -19,6 +21,7 @@ from tools.scan_opengate_path_a_target import (
     scan_avcam,
     scan_libmpr,
     scan_target,
+    write_json_report_exclusive,
 )
 
 
@@ -106,6 +109,20 @@ class ScanOpenGatePathATests(unittest.TestCase):
         self.assertFalse(report["installable"])
         self.assertFalse(report["camera_accessed"])
         self.assertFalse(report["firmware_files_modified"])
+
+    def test_report_writer_never_overwrites_firmware_or_existing_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "av-cam.bin"
+            source.write_bytes(b"firmware")
+            with self.assertRaises(ScanError):
+                write_json_report_exclusive(source, "{}\\n", (source,))
+            self.assertEqual(source.read_bytes(), b"firmware")
+
+            report = Path(tmp) / "report.json"
+            report.write_text("existing", encoding="utf-8")
+            with self.assertRaises(ScanError):
+                write_json_report_exclusive(report, "{}\\n", (source,))
+            self.assertEqual(report.read_text(encoding="utf-8"), "existing")
 
 
 if __name__ == "__main__":
