@@ -124,6 +124,10 @@ class ScanOpenGatePathATests(unittest.TestCase):
                 write_json_report_exclusive(report, "{}\\n", (source,))
             self.assertEqual(report.read_text(encoding="utf-8"), "existing")
 
+            fresh = Path(tmp) / "fresh-report.json"
+            write_json_report_exclusive(fresh, "{}\\n", (source,))
+            self.assertEqual(fresh.read_text(encoding="utf-8"), "{}\\n")
+
 
 if __name__ == "__main__":
     unittest.main()
