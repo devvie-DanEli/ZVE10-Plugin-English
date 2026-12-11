@@ -263,6 +263,20 @@ def scan_target(avcam: bytes, libmpr: bytes) -> dict[str, Any]:
     }
 
 
+
+def write_json_report_exclusive(output: Path, rendered: str, protected_inputs: tuple[Path, ...]) -> None:
+    """Create a report without ever overwriting an input or existing file."""
+    output_resolved = output.resolve()
+    protected = {path.resolve() for path in protected_inputs}
+    if output_resolved in protected:
+        raise ScanError("report output resolves to one of the firmware inputs; refusing to overwrite it")
+    try:
+        with output.open("x", encoding="utf-8", newline="\\n") as stream:
+            stream.write(rendered)
+    except FileExistsError as exc:
+        raise ScanError(f"report output already exists; refusing to overwrite: {output}") from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--avcam", required=True, type=Path, help="ZV-E10 av-cam.bin dump")
@@ -278,7 +292,11 @@ def main(argv: list[str] | None = None) -> int:
 
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.output:
-        args.output.write_text(rendered, encoding="utf-8")
+        try:
+            write_json_report_exclusive(args.output, rendered, (args.avcam, args.libmpr))
+        except (OSError, ScanError) as exc:
+            print(f"SCAN_ABORTED: {exc}", file=sys.stderr)
+            return 2
     print(rendered, end="")
     return 0 if report["port_state"] == "candidate_sites_found_not_yet_validated" else 3
 
