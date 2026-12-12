@@ -403,7 +403,29 @@ References:
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_movie_native_params.py
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/movie-native-param-results.json
 
-## 10. Relationship to the AVC encoder table
+### AlphaPrism target matrix: the 6K bypass is hardware/path-specific
+
+The current upstream AlphaPrism `mods/cine422/cine422.c` source explicitly describes mode 3 on ILCE-6400 as “6K-oversampled → 1080p” and implements nine target-specific sites:
+- three SSYC memory-type/compression field pairs;
+- the APL0 bypass branch;
+- IMOLA `input_image_chroma`;
+- IMOLA InputBufferWidth ×2.
+
+The ILCE-7C 2.03 build also has its own nine-site HD bypass set, with different addresses and stock fingerprints. The source does not merely patch the encoder rows; it changes the YC/SSYC and downstream IMOLA/APL0 path.
+
+The same source deliberately disables this 1080p bypass mode for ILCE-6100 and ILCE-7RM4A (`CINE_NO_HD1080`). Its ILCE-7M3 branch has a different 1080p24/25/30 uncompressed 4:2:2 path and is explicitly not the A6400 6K-to-1080 bypass. This is important precedent: common AVC row/create_ch layouts do not imply that a camera has the same 6K-to-HD bypass pipeline.
+
+For ZV-E10, this branch has one high-confidence IMOLA chroma setter, but the three live SSYC source fields and the APL0 bypass consumer remain unresolved. More importantly, native receiver-profile emulation shows no 59.94-fps 6K-class receiver geometry in the stock 23-key set. Therefore a ZV-E10 port cannot be treated as a straight substitution of A6400/A7C addresses. It would need a separate, proven sensor/receiver/DFE mode path before adapting the Cine422 YC/IMOLA/encoder changes.
+
+This target-matrix comparison is based on the upstream source's comments, compile-time target blocks and per-target HD1080 site tables, not on a physical ZV-E10 test.
+
+Source:
+- https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
+- https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0837-cine422-port-a6400-8257.md
+- https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0841-a7c-203-cine422-silent-wifisync-and-qemu-e2e.md
+
+
+## 11. Relationship to the AVC encoder table
 
 The independent HD encoder table contains row 10 for 1920x1080 59.94p. That confirms the presence of a native HD59.94 encoder parameter record. It does not tell us which IMX284 internal mode feeds the row, what sensor dimensions are read, or whether a full-sensor oversampled input is available at that frame rate.
 
@@ -414,7 +436,7 @@ Keep these two layers separate:
 
 A matching nominal frame rate at the encoder does not establish an upstream 6K sensor mode.
 
-## 11. Current findings and next offline gates
+## 12. Current findings and next offline gates
 
 Established:
 - The exact target contains the IMX284 native mode controller and the capture-side selector.
