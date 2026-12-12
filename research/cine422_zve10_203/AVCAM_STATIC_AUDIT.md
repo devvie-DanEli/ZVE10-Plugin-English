@@ -224,7 +224,7 @@ Next offline work should explain the selector-code-0xA6 lookup miss, decode the 
 
 The exact target also contains a readout dispatcher at VA 0x63D2A758. It chooses controller vtable +0x48 (0x637AB588) for a zero second argument and +0x44 (0x637AD06C) for a nonzero argument. The +0x44 method updates mode-transition state using requested mode object +0x11C, current/prior fields +0x120/+0x124, and copies a profile byte from +0x128 to +0x129.
 
-Two functions, 0x637AC228 and 0x637AC314, consume that profile byte through a provider object at controller +0x284: they call its vtable +0x14 with the byte at controller +0x128 and use the returned profile object. This shows a profile-provider stage between the stored byte and downstream configuration, but does not yet identify the selected profile for internal mode ID 0xA6.
+Two functions, 0x637AC228 and 0x637AC314, consume that profile byte through a provider object at controller +0x284: they call its vtable +0x14 with the byte at controller +0x128 and use the returned profile object. This shows a profile-provider stage between the stored byte and downstream configuration, but does not yet identify the selected profile for the accepted stock recording-mode keys; selector-derived code 0xA6 is rejected by the observed +0x2C key lookup.
 
 Two target-side mode/profile array structures were checked:
 - VA 0x645BC738: first four words 0x646187DE, 0x646187DE, 0x646186FA, 0x64618642.
