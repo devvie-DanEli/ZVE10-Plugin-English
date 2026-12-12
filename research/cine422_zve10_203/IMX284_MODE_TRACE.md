@@ -403,7 +403,7 @@ References:
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_movie_native_params.py
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/movie-native-param-results.json
 
-### AlphaPrism target matrix: the 6K bypass is hardware/path-specific
+## 10. AlphaPrism target matrix: the 6K bypass is hardware/path-specific
 
 The current upstream AlphaPrism `mods/cine422/cine422.c` source explicitly describes mode 3 on ILCE-6400 as “6K-oversampled → 1080p” and implements nine target-specific sites:
 - three SSYC memory-type/compression field pairs;
