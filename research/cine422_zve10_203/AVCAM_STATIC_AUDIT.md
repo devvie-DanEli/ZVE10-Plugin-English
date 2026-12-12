@@ -422,3 +422,14 @@ Reference verifier/results:
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/movie-native-param-results.json
 
 
+### AlphaPrism source comparison: no generic 6K-HD bypass
+
+The upstream AlphaPrism source implements the 6K-oversampled-to-1080p mode as a target-specific pipeline change, not an encoder-row-only patch. Its ILCE-6400 and ILCE-7C builds carry nine per-target HD bypass sites covering SSYC memory/compression fields, APL0 bypass and IMOLA chroma/input width. The ILCE-6100 and ILCE-7RM4A branches explicitly compile with `CINE_NO_HD1080`; the ILCE-7M3 has a separate 1080p24/25/30 uncompressed 4:2:2 pipeline rather than the A6400 6K-to-1080 path.
+
+This comparison reinforces the ZV-E10-specific blocker: the HD encoder row table and create_ch table shape alone are not enough. The current ZV-E10 audit has not yet mapped all three runtime SSYC fields or APL0, and its native 59.94 receiver profiles do not contain a 6K-class rectangle. Do not transplant A6400 or A7C addresses, and do not treat the A6100 branch as proof of ZV-E10 behavior.
+
+Source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
+
+
+
+
