@@ -488,6 +488,31 @@ def main() -> int:
     print("  The 59.94-fps provider keys resolve through nonsplit receiver geometry; 6K-class split geometry is present only in slower profile keys.")
     print("  Geometry results are static native-emulation outputs; this validator checks their firmware code/data anchors, not the harness output or physical cadence.")
 
+
+
+    print("imx284_native_movie_mwrap_configuration:")
+    mwrap_sites = (
+        (0x637A2608, bytes.fromhex("70 b5 04 46 0d 4d 16 46"), "native Mwrap constructor"),
+        (0x63D24FC8, bytes.fromhex("03 46 08 46 10 b5 1a 7a"), "native Mwrap header application"),
+        (0x637A6C24, bytes.fromhex("30 b9 06 48 78 44 c8 f1 4b be"), "native Mwrap script executor"),
+        (0x637A2448, bytes.fromhex("2d e9 f0 4f 06 1d 89 b0"), "Mwrap diagnostic identifies transfer counters"),
+    )
+    for va, signature, label in mwrap_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+    check_exact(
+        blob, va_to_offset(0x63E72740),
+        bytes.fromhex("08 70 0a fc 00 00 00 00 0c 70 0a fc 00 00 00 00"),
+        "Mwrap script table for sensor keys 0x05/0x07"
+    )
+    check_exact(
+        blob, va_to_offset(0x63E71264),
+        bytes.fromhex("08 70 0a fc 00 00 00 00 0c 70 0a fc 00 00 00 00"),
+        "Mwrap script table for sensor key 0x0F"
+    )
+    print("  Mwrap scripts at 0x63E72740 and 0x63E71264: data anchors=PASS")
+    print("  Native Mwrap verifier's test-selected key 0x05 uses +0x64 setting 0x2c; no UI-mode association or real frame is inferred.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
