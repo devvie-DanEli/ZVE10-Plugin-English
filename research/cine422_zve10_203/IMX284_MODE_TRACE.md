@@ -294,13 +294,42 @@ The special 0x6390B304 branch has a key-0x01 case: when context +0x6844 is nonze
 
 The 0xA6 code is also written in a separate branch when the current key is 0xA4 and specific guards on context +0x812 and +0x6858 are clear. It remains a special descriptor code without a matching entry in the 23-key provider table or a default resource in the separate native sensor-mode map; it must not be interpreted as a proven HD or full-sensor mode.
 
+### Source of the +0x6474 / +0x6488 fields: structured copy is now mapped
+
+The earlier read sites are not the only evidence for these fields. A capture-setup routine beginning at 0x638D8EC4 copies a parameter block into the capture context through helper 0x63D74318.
+
+The call path is:
+1. At 0x638D8F16, the setup routine calls 0x6394FA78. This small accessor returns the address 0x643D85EC, derived from its PC-relative literal at 0x6394FA80 (word 0x00A88B6E).
+2. The returned address is retained in r5.
+3. At 0x638D8F6E, it prepares destination r0 = context + 0x6400 + 0x74 (context + 0x6474), with r1 = r5.
+4. It calls 0x63D74318.
+5. The helper reads a pointer from [r1 + 0x5C], then copies multiple source fields into the destination record.
+
+The two fields relevant to the key-selection condition are copied as follows:
+
+| Destination | Helper operation | Source |
+|---|---|---|
+| context +0x6474 | 32-bit store at destination +0 | 32-bit word at source_record +0x00 |
+| context +0x6488 | byte store at destination +0x14 | byte at source_record +0x5E |
+| context +0x6489 | byte store at destination +0x15 | byte at source_record +0x5F |
+
+Here source_record = *(pointer *)(0x643D85EC + 0x5C). Therefore, context +0x6474 is the first word of this indirect settings record, and context +0x6488 is its byte at +0x5E. The adjacent byte +0x6489 comes from source_record +0x5F and is used by another nearby branch.
+
+This directly explains how the values are populated into the context object. It does not yet identify the class/name of the source record or which user-facing setting writes its contents. The pointer slot at address 0x643D8648 (global object +0x5C) is all zero in the supplied av-cam.bin image, so the pointed-to record is not recoverable from this static image alone. No live camera RAM was read to obtain it.
+
+The key-0x01 special branch in 0x6390B29C specifically requires:
+- context +0x6474 == 0xC2; and
+- byte context +0x6488 == 3.
+
+This branch then writes key 0x01 to context +0x504. The fields are now known to be copied from a structured record, but their recording-setting semantics are still unconfirmed. This strengthens the provenance of the key-selection condition without proving that the condition corresponds to stock HD59.94.
+
 ### Why key 0x01 is now a candidate, not a conclusion
 
 The upstream native provider execution calculates 59.940 fps for accepted key 0x01 (H=619, V=1940, VDNum=1). The target firmware shows two routes that can select that key: the initial status branch when the global word at 0x6426EBEC equals 0x01, and the later +0x208 special branch when +0x6474=0xC2 and +0x6488=3.
 
 This is stronger than a mere timing-table coincidence, but the fields +0x208, +0x6474, +0x6488 and the global status word have not been semantically tied to the user-facing 1920x1080 59.94p recording option. Also, 0x6390C760 invokes the secondary key routine after the initial 0x6390B214 path, so a later branch can overwrite the first key. Key 0x01 is therefore a **59.94-fps sensor-profile candidate**, not a confirmed stock HD59.94 selection.
 
-The next offline gate is to identify the writers/owners of those context fields and recover the separate global-state-to-key lookup records. Only then can the candidate key be associated with the stock HD59.94 encoder row.
+The context-field writer is now mapped to the structured copy helper 0x63D74318 and its source pointer slot at 0x643D8648. The next offline gate is to identify who initializes that source pointer/record and recover the separate global-state-to-key lookup records. Only then can the candidate key be associated with the stock HD59.94 encoder row.
 
 ## 9. Relationship to the AVC encoder table
 
@@ -326,7 +355,7 @@ Established:
 
 Unresolved:
 - The meaning of branch/state value 3 at context +0x314.
-- The semantic meaning of global state word 0x6426EBEC and context fields +0x208, +0x6474 and +0x6488.
+- The semantic meaning of global state word 0x6426EBEC, context +0x208, and the source-record fields copied into context +0x6474/+0x6488.
 - The runtime entries of the separate global-state-to-key table returned through IMX284 vtable +0x94.
 - Whether key 0x01 (or another 59.94-fps key) is the final key selected by stock 1080p59.94 recording after the later 0x6390B29C recalculation.
 - The mapping from accepted IMX284 keys to provider profile records, sensor-register arrays and readout dimensions.
@@ -334,7 +363,7 @@ Unresolved:
 - Whether the complete sensor-to-encoder path sustains 59.94 frames per second.
 
 Next offline work:
-1. Trace the producer and enum semantics of context +0x314 and the owners of +0x208/+0x6474/+0x6488.
+1. Trace the source-record owner and initialization path behind global object 0x643D85EC +0x5C, and identify the semantics of the +0x6474/+0x6488 source fields; also resolve context +0x314 and +0x208.
 2. Recover the global-state-to-key table returned by IMX284 vtable +0x94 from a legitimate static source, if available.
 3. Determine which final accepted key is selected by each stock movie setting, especially HD59.94 and HD50.
 4. Decode the geometry records returned by provider vtable +0x1C and connect them to actual sensor readout dimensions.
