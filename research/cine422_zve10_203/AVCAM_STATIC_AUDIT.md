@@ -51,6 +51,17 @@ The actual ZV-E10 code at `0x6368C924` shows a different operation:
 
 This is a metadata-to-processing-parameter conversion, not proof of the encoder's chroma-format field. **Do not patch this address as an IMOLA chroma switch.** The actual ZV-E10 equivalent of `sfmc_enc_codec_video`'s hard-coded chroma assignment remains to be located.
 
+### IMOLA request fields — offsets confirmed, producer still unresolved
+
+A separate diagnostic routine at VA 0x6368CFFC belongs to enc/sfmc_enc_codec_video.cpp and reads an existing IMOLA encoder open-parameter object. The target disassembly reads:
+
+- object +0x50: input_image_bit_depth;
+- object +0x54: input_image_compress;
+- object +0x58: input_image_chroma;
+- object +0x38: input-info-valid flag guarding the diagnostic rows.
+
+These request-field offsets are now confirmed from the ZV-E10 image. The routine is a diagnostic dump, not the request builder: it does not assign the chroma field or demonstrate how YC metadata is transferred into the IMOLA open-parameter object. The actual instruction that supplies object +0x58 remains to be located.
+
 ### APL0 bypass — unconfirmed candidate only
 
 - VA / PA: `0x639253AC` / `0x039253AC`.
