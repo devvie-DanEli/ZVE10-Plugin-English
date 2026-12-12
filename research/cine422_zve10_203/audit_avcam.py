@@ -417,6 +417,43 @@ def main() -> int:
     print("  key 0x01 has two target code paths, but the semantic recording-setting labels of their context/global fields remain unverified.")
     print("  The global-state table returned by controller vtable+0x94 uses a pointer slot outside av-cam.bin and is not decoded by this validator.")
 
+
+
+    print("imx284_capture_context_record_copy:")
+    record_copy_sites = (
+        (0x6394FA78, bytes.fromhex("01 48 78 44 70 47"), "global capture-parameter base accessor"),
+        (0x638D8F16, bytes.fromhex("76 f0 af fd"), "setup caller obtains parameter-object base"),
+        (0x638D8F6E, bytes.fromhex("07 f1 74 00 29 46"), "caller prepares destination context+0x6474 and source object"),
+        (0x638D8F74, bytes.fromhex("f0 9b f1 d0"), "caller invokes packed-record copy helper"),
+        (0x63D74318, bytes.fromhex("cb 6d 1a 68 02 60 9a 68 42 60"), "copy helper loads source object+0x5c and copies leading words"),
+        (0x6390B31C, bytes.fromhex("6f 5a 2a c2 d1 2b f8 93 30 88"), "key selector reads context+0x6474 and +0x6488"),
+        (0x6390C946, bytes.fromhex("f5 04 42 c8 6f 53 2b c2 d1 0f f8 92 20 88"), "post-initializer observes context+0x6474/+0x6488"),
+        (0x6390CA34, bytes.fromhex("f5 04 43 c8 6f 5a 2a c2 d1 10 f8 93 30 88"), "alternate post-initializer observes context+0x6474/+0x6488"),
+        (0x63911E3A, bytes.fromhex("f5 04 43 c8 6f 5b 3b c2 2b 02 d8 d8"), "another reader checks context+0x6474"),
+        (0x63E2023A, bytes.fromhex("f5 04 43 c8 93 f8 88 20 01 92 3a 46 f8 93 30 89"), "logger passes context bytes+0x6488/+0x6489"),
+    )
+    for va, signature, label in record_copy_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    global_base_literal = u32(blob, va_to_offset(0x6394FA80))
+    global_base_va = (0x6394FA7E + global_base_literal) & 0xFFFFFFFF
+    if global_base_literal != 0x00A88B6E or global_base_va != 0x643D85EC:
+        raise ValueError(
+            f"capture parameter base mismatch: literal={global_base_literal:#x}, "
+            f"resolved={global_base_va:#x}"
+        )
+    source_ptr_slot_va = global_base_va + 0x5C
+    source_ptr_slot = u32(blob, va_to_offset(source_ptr_slot_va))
+    if source_ptr_slot != 0:
+        raise ValueError(
+            f"expected source pointer slot {source_ptr_slot_va:#010x} to be zero in static image, "
+            f"got {source_ptr_slot:#010x}"
+        )
+    print(f"  global_parameter_object={global_base_va:#010x} source_pointer_slot={source_ptr_slot_va:#010x} static_value=0")
+    print("  copy helper maps source_record+0x00 -> context+0x6474, source_record+0x5e -> context+0x6488, source_record+0x5f -> context+0x6489.")
+    print("  The pointed-to source record and its runtime initializer are unresolved in av-cam.bin.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
