@@ -232,7 +232,7 @@ Two target-side mode/profile array structures were checked:
 
 The target's first array entries point into the packed IMX284 (u16 register,u16 value) resource area documented at 0x6461861E..0x64618916. The 16-byte pool prefix at 0x6461861E is 1a 00 00 00 2e 00 0a 00 11 00 18 00 76 09 04 00. The second array starts with 0x6449ACE8, so its representation must not be assumed identical without tracing its consumer.
 
-The ZV-E10-specific sensor-pipeline reference documents 0x645BC738 as the frame-synchronous Mode-1 table; it references 0x646187DE twice and then 0x646186FA for the third 0x0832 stream-latch write. The corresponding Mode-1 live-view geometry in the reference code is 1996x1122 active crop with 2016-pixel stride. This is Mode-1 live-view evidence, not proof about selector 2 / internal ID 0xA6 or a 6K movie mode.
+The ZV-E10-specific sensor-pipeline reference documents 0x645BC738 as the frame-synchronous Mode-1 table; it references 0x646187DE twice and then 0x646186FA for the third 0x0832 stream-latch write. The corresponding Mode-1 live-view geometry in the reference code is 1996x1122 active crop with 2016-pixel stride. This is Mode-1 live-view evidence, not proof about selector-derived descriptor code 0xA6, the accepted key used by the movie path, or a 6K movie mode.
 
 The validator now checks the dispatcher and the two profile-consumer entry signatures, both arrays' first four words, and the register-pool prefix. The mapping from mode ID to profile byte to chosen array/resource remains unresolved.
 
