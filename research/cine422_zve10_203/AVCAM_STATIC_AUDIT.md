@@ -106,3 +106,22 @@ No Cine422 mod binary or installation instructions are produced by this audit.
 - AlphaPrism Cine422 source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
 - ZV-E10 YC subsystem findings: https://github.com/AlphaPrism-dev/prism-research/blob/main/research/zve10/docs/usb/uvc_yc_subsystem_and_codex_findings.md
 - ZV-E10 sensor pipeline: https://github.com/AlphaPrism-dev/prism-research/blob/main/research/zve10/docs/hardware/SENSOR_PIPELINE.md
+
+
+## 8. ADF YC stocker ownership trace
+
+The target RTTI map identifies ProcPinCtrlYc at typeinfo VA 0x6459AD84 with vtable 0x64572050. The vtable contains PinStockerInit at 0x63600174 (+0x0C) and StockEntry at 0x63600280 (+0x10). Their diagnostic strings identify ProcPinStockerYc0, so the RTTI class label and diagnostic class name are recorded separately rather than treated as interchangeable.
+
+The stocker singleton resolves to VA 0x6420AB84 from the literal at 0x6360AB44 (0x00C00064) plus the Thumb PC at the ADD instruction (0x6360AB20). Its ring has:
+- read index at object +4;
+- write index at object +5;
+- count at object +6;
+- ten 0x84-byte record slots starting at object +8.
+
+The append helper 0x63C52BAA copies one 0x84-byte input record into the write slot and increments count/write index modulo ten. The get-entry helper 0x63C52BD8 checks the requested index against count, computes the read-index-adjusted slot and copies 0x84 bytes out. The pop helper 0x63C52C20 updates the read index and decrements count. StockEntry at 0x63600280 builds a temporary 0x84-byte record and passes it to 0x6360AC6C, the append wrapper. GetYcRecordingState at 0x63600F1C requests the newest stocked entry (count - 1) and checks DelayMgr validity, VFC and sample state.
+
+This establishes a target-specific ADF YC stocker and a useful source-owner trail. It does **not** establish that one of these ring slots is the Cine422 SSYC structure.
+
+The SSYC serializer at 0x6374AE88 still appears to consume a separate property-key-0x11 payload of 0x120 bytes, which is consistent with three 0x40-byte source rows. A property builder at 0x63729258 populates that payload by invoking three methods through the vtable at offsets +0xB80, +0xB88 and +0xB90 on an object passed in r5. The vtable owner and the relationship between this 0x120-byte payload and the 0x84-byte ADF stocker records remain unresolved.
+
+Detailed method/ring evidence is in [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md). The read-only audit script now checks the stocker function entry signatures and singleton literal as well as the firmware identity and earlier code/table signatures.
