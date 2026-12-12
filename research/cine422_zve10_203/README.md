@@ -92,3 +92,10 @@ The follow-up trace now maps the readout-dispatch helper, profile-byte consumers
 ## IMX284 native provider timing cross-check
 
 An upstream ZV-E10 offline ARM/Unicorn verifier executes the original IMX284 provider construction and returns timing records for all 23 accepted keys. Multiple keys calculate to 59.940 fps, including 0x01, 0x03, 0x44, 0x05, 0x0F and 0xB2, but the reference explicitly does not measure physical cadence or identify which key is used by stock 1080p59.94 movie recording. Its separate sensor-mode/resource check maps selector code 0xA6 to drive mode 0x80 with no default resource. See the cross-reference and limitations in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md). These upstream results have not yet been independently re-run against this branch's pinned SHA-256 image.
+
+
+## Capture-context mode-key trace
+
+The general capture setup has a distinct key producer at 0x6390B214 and a later recalculator at 0x6390B29C. Both can write context +0x504; the latter is called after the former by 0x6390C760, so the initial result is not necessarily final. Key 0x01 can be selected through two branches and its native provider timing calculates to 59.940 fps, making it a stronger candidate for the stock HD59.94 path. However, the fields that trigger those branches have not yet been tied to Sony's user-facing movie-recording options. The separate global-state-to-key table is also held outside the supplied av-cam.bin extent. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md) and [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
+
+The provider accessor map has also been corrected: vtable +0x14 returns 0x30-byte header records, +0x18 returns 0x78-byte timing records, and +0x1C returns 0x38-byte geometry records. Earlier consumers at 0x637AC228 / 0x637AC314 / 0x637AC3B4 call +0x14 and therefore read header records, not timing or geometry.
