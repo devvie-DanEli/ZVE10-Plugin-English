@@ -376,3 +376,40 @@ The later key recalculator 0x6390B29C requires the copied word at context +0x647
 
 This maps field provenance but not semantics. Until the +0x5C pointer and source-record values can be resolved from a legitimate static artifact, we cannot say that the C2/3 combination denotes stock HD59.94 or any particular movie UI selection.
 
+
+
+
+## 14. Native receiver geometry cross-check: no 6K-class profile at 59.94
+
+A separate ZV-E10 native software test executed the original CamCore profile lookup at 0x6377F690 and GetArcFrame at 0x637714D0 for all 23 initialized sensor-mode keys. The test covered 736 profile lookups (23 × 32 format selectors) and 46 GetArcFrame calls (split=0/1 per key). The result records mocks=[], cadence_measured=false and pixel_buffers_identified=false. The associated report MD5 cdcae9d4fdbf66a33704a4c7564e346d matches the MD5 of the exact uploaded av-cam.bin in this branch.
+
+The 59.940-fps accepted provider keys all resolve to nonsplit active rectangles:
+
+| Key | Active rectangle | split=0 | split=1 |
+|---:|---:|---|---|
+| 0x01 | 1996 × 570 | success | status 11 |
+| 0x03 | 1996 × 800 | success | status 11 |
+| 0x44 | 1996 × 1332 | success | status 11 |
+| 0x05 | 1996 × 1122 | success | status 11 |
+| 0x0F | 1024 × 684 | success | status 11 |
+| 0xB2 | 1996 × 1122 | success | status 11 |
+
+The larger receiver geometries appear on slower profiles:
+- 0x1F at 23.976 fps: split geometry 6000 × 3376.
+- 0x89 at 25.000 fps: split geometry 6000 × 3376.
+- 0x13 and 0xB4 at 29.970 fps: split geometry 4896 × 2760.
+- 0xB5 at 23.976 fps: split geometry 4896 × 2760.
+
+The separate native movie-parameter query reports compress_type=3 and VDNum=2 for 0x1F, 0x89, 0x13, 0xB4 and 0xB5; it reports compress_type=0 and VDNum=1 for 0x05, 0x07 and 0x0F. These fields are reported verbatim and are not relabeled as ADC bit depth.
+
+This is strong negative evidence for the requested 6K-to-1080p59.94 path within the stock native sensor/receiver profile set: every provider key that calculates to 59.94 fps uses an active rectangle no wider than 1996 pixels, while the 6000 × 3376 split geometry appears at 23.976/25 fps and the 4896 × 2760 split geometry at 29.970 fps. A Cine422-style encoder-format patch alone cannot create the missing 6K receiver profile. A custom sensor/receiver/DFE configuration would be an additional engineering project, not an offset substitution already supported by current evidence.
+
+The result does not establish physical cadence, pixel-buffer ownership/layout, or which sensor key the stock 1080p59.94 menu selects. Key 0x05 is especially relevant because it appears in the native movie-parameter query and returns 1996 × 1122 at a derived 59.94 fps, but its user-facing menu label remains unproven. This is the current boundary of the claim.
+
+Reference verifier/results:
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_receiver_profiles.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/receiver-profile-results.json
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_movie_native_params.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/movie-native-param-results.json
+
+
