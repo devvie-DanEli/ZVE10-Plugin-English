@@ -222,6 +222,50 @@ def main() -> int:
     print("  ring_indices: read=object+4, write=object+5, count=object+6")
     print("  ring_bytes: object+8 .. object+8+10*0x84")
 
+
+
+    print("imx284_sensor_mode_dispatch:")
+    sensor_sites = (
+        (0x637AAC18, bytes.fromhex("02 4b 03 4a 7b 44 98 58 70 47"), "IMX284 controller getter"),
+        (0x637ABBE4, bytes.fromhex("f0 b5 8f b0"), "IMX284 controller constructor"),
+        (0x637ACD98, bytes.fromhex("4c 4b 0a 68 30 b5"), "IMX284 native mode setter"),
+        (0x6390B4F8, bytes.fromhex("80 4b 81 4a 7b 44 70 b5"), "capture-side mode-ID selector"),
+        (0x6390B8FC, bytes.fromhex("38 b5 05 46"), "ImagerSetMode wrapper"),
+        (0x638DA894, bytes.fromhex("f0 b5 0c 46"), "ImageParamCapture sync-branch routine"),
+        (0x638DA814, bytes.fromhex("73 b5 0d 46 16 46"), "capture descriptor helper"),
+        (0x638D02A8, bytes.fromhex("f0 b5 08 4d"), "capture descriptor writer"),
+        (0x638DA9BC, bytes.fromhex("02 27"), "sync branch selects selector value 2"),
+        (0x638DA9EE, bytes.fromhex("c5 f8 90 77"), "sync branch stores context+0x790"),
+        (0x638F51B8, bytes.fromhex("db f7 76 f8"), "capture descriptor-builder call site"),
+        (0x638F51C6, bytes.fromhex("16 f0 99 fb"), "ImagerSetMode call site"),
+    )
+    for va, signature, label in sensor_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    imx_vtable_va = 0x64588E88
+    vtable_entries = (
+        (0x28, 0x637ACD99, "native mode setter"),
+        (0x3C, 0x637ACA25, "image read request"),
+        (0x44, 0x637AD06D, "controller method"),
+        (0x48, 0x637AB589, "controller method"),
+        (0x6C, 0x637ACEE9, "stream control"),
+        (0x98, 0x637AD311, "wake"),
+    )
+    for offset, expected_pointer, label in vtable_entries:
+        actual_pointer = u32(blob, va_to_offset(imx_vtable_va + offset))
+        if actual_pointer != expected_pointer:
+            raise ValueError(
+                f"IMX284 vtable +{offset:#x} {label}: "
+                f"expected {expected_pointer:#010x}, got {actual_pointer:#010x}"
+            )
+        print(f"  vtable+{offset:#04x} -> {actual_pointer:#010x} {label}=PASS")
+
+    print("  selector mapping seen in code: context+0x790 == 1 -> base ID 0x52; == 2 -> base ID 0xA6.")
+    print("  selector == 3 has additional context-dependent branches; examples include IDs 0xA0, 0x8C, 0x90, 0xB1, 0x6F.")
+    print("  SyncBranch branch value 3 stores selector value 2 at context+0x790.")
+    print("  IMPORTANT: internal ID 0xA6 is not mapped to a sensor geometry or 1080p59.94 movie mode.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
