@@ -55,7 +55,7 @@ This is a high-confidence static mapping of the input-image-chroma write, but it
 - VA / PA: `0x639253AC` / `0x039253AC`.
 - Stock bytes: `01 3b 04 2b 1a d8 e6 4b`.
 - This exact 8-byte sequence appears **once** in the ZV-E10 image and is byte-for-byte the A6400 APL0 stock signature. The A7C uses the same branch shape with a different final literal-pool byte.
-- Disassembly shows the sequence is part of a mode-selection/control-flow routine that reads and updates a state at `[r4,#0xe60]`. The A6400/A7C reference patch forces the corresponding path through the `0x2d9` branch.
+- Disassembly shows the sequence is part of a mode-selection/control-flow routine that reads and updates a state at `[r4,#0xe60]`. The A6400/A7C reference documents this byte patch as the APL0 bypass into the `0x2d9` path; whether the ZV-E10 routine has the same semantic role remains unproven.
 - Candidate replacement is `00 2b 1b d0 01 23 17 e0`.
 
 This remains a candidate until the ZV-E10 function's call chain and data-flow are mapped to the actual movie/YC APL0 path.
