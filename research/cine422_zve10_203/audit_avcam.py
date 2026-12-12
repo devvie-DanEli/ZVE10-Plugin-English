@@ -126,32 +126,32 @@ def main() -> int:
                 raise ValueError(f"{label} create_ch candidate row {index} signature mismatch")
         print(f"  {label}_rows={nrows} stride={CH_STRIDE:#x} signature=PASS")
 
+    # The helper at 0x6368C924 fills a subrecord at request+0x3c.
+    # Its store [r4,#0x1c] therefore writes request+0x58, which the
+    # separate IMOLA open_param diagnostic reads as input_image_chroma.
     chroma_va = 0x6368C976
     chroma_off = va_to_offset(chroma_va)
-    check_exact(blob, chroma_off, CHROMA_STOCK, "rejected SDF metadata conversion site")
+    check_exact(blob, chroma_off, bytes.fromhex("00 23 e3 61"),
+                "IMOLA input_image_chroma setter")
+    check_exact(blob, va_to_offset(0x6368C924),
+                bytes.fromhex("2d e9 f0 43"), "IMOLA input-info builder entry")
+    check_exact(blob, va_to_offset(0x6368E848),
+                bytes.fromhex("2d e9 f0 47"), "IMOLA open-parameter construction caller")
+    check_exact(blob, va_to_offset(0x6368E96E),
+                bytes.fromhex("fd f7 d9 ff"), "caller BL to 0x6368C924")
+    check_exact(blob, va_to_offset(0x6368E9A4),
+                bytes.fromhex("fe f7 2a fb"), "caller BL to 0x6368CFFC diagnostic")
+    check_exact(blob, va_to_offset(0x6368CFFC),
+                bytes.fromhex("2d e9 f0 47"), "IMOLA open-parameter diagnostic entry")
     print(
-        f"rejected_as_imola_chroma_va={chroma_va:#010x} "
+        f"imola_input_image_chroma_candidate_va={chroma_va:#010x} "
         f"pa={chroma_va - 0x60000000:#010x} "
-        f"bytes={CHROMA_STOCK.hex()}"
+        "stock=00 23 candidate=01 23"
     )
-    print(
-        "  disassembly context: reads [r1,#0x36], normalizes it to bool in [r4,#0x14], "
-        "then writes zero to [r4,#0x1c]; this is metadata-to-processing-param conversion, "
-        "not a proven IMOLA input_image_chroma field."
-    )
-
-    open_param_va = 0x6368CFFC
-    check_exact(
-        blob,
-        va_to_offset(open_param_va),
-        bytes.fromhex("2d e9 47 f0"),
-        "IMOLA open-parameter diagnostic entry",
-    )
-    print(
-        f"imola_open_param_diagnostic_va={open_param_va:#010x} "
-        "request_fields: bit_depth=+0x50 compress=+0x54 chroma=+0x58 valid=+0x38"
-    )
-    print("  diagnostic only: this routine reads/logs an existing request; it is not the request builder.")
+    print("  caller passes r3=sp+0x5c to 0x6368C924, then passes r1=sp+0x20 to diagnostic 0x6368CFFC.")
+    print("  The output block is request+0x3c; helper [r4,#0x1c] store is request+0x58.")
+    print("  Diagnostic labels request+0x58 as input_image_chroma; this site is therefore a high-confidence setter.")
+    print("  Helper also maps source byte +0x2f to request+0x54 input_image_compress and +0x36 to +0x50 input_image_bit_depth.")
 
     print("ssyc_serializer_sites:")
     for va, expected in (
@@ -225,7 +225,7 @@ def main() -> int:
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
-    print("  No ZV-E10 IMOLA chroma patch site is located; 0x0368C976 is explicitly rejected.")
+    print("  0x0368C976 is a high-confidence IMOLA input_image_chroma setter (stock forces zero); no deployable patch exists.")
     print("  Candidate InputBufferWidth/APL0 bytes are not a deployable patch or a claim of a working port.")
     return 0
 
