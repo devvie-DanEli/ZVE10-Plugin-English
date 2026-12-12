@@ -1,0 +1,47 @@
+# Cine422 6K-to-1080p port research: ZV-E10 FW 2.03
+
+**Status: target-specific analysis started; no ZV-E10 2.03 patch table or binary exists.**
+
+This work is isolated from the existing ZV-E10 OpenGate implementation and from the separate AlphaPrism OpenGate Path A research branch. It is offline-only. No camera access, live memory writes, firmware writes, or deployment commands are included.
+
+## Reference implementation
+
+AlphaPrism's Cine422 implementation now has:
+- ILCE-6400 FW 2.00 and retail 8.2.5.7 builds, including the 6K-to-1080p 10-bit mode.
+- ILCE-7C FW 2.03 port with target-specific encoder, SSYC, APL0, and IMOLA sites.
+- ILCE-7C FW 2.03 offline Unicorn verification, with a physical camera session reporting that Cine422 loaded and toggled cleanly. This is not proof that every recording mode produced valid footage.
+
+Relevant reference:
+- Source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
+- A7C 2.03 evidence: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0841-a7c-203-cine422-silent-wifisync-and-qemu-e2e.md
+- A6400 retail evidence: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0837-cine422-port-a6400-8257.md
+
+## ZV-E10 2.03 evidence already known
+
+- AlphaPrism research identifies a ZV-E10 2.03 `libmpr.so` dump with SHA-256 `e68436d1c7b5387c96cec4c126e482f52a4da8626b211dc4e9317a988a89674a` (E0867).
+- This is not the `av-cam.bin` image required to identify Cine422's encoder rows, SSYC state, APL0 bypass, and IMOLA input format/stride sites.
+- The existing OpenGate scanner's pinned ORIL header values are not a validated ZV-E10 2.03 Cine422 profile and must not be reused as one.
+- The A7C 2.03 addresses are reference leads only. ZV-E10 2.03 must be independently identified and guarded against its own exact firmware image.
+
+## Required exact-target inputs
+
+Provide these files from the same ZV-E10 FW 2.03 firmware extraction:
+
+1. `av-cam.bin` — required to identify the ORIL header, encoder parameter rows, create-channel rows, and all candidate HD pipeline sites.
+2. The extracted DCV files, if the port is to include DCV Soft: `dcv_psf_table_movie.bin`, `dcv_psf_table_movie_4k.bin`, and `dcv_psf_table_movie_bayer.bin`. Alternatively, provide the firmware partition/image containing them (the source research extracted these from `nflasha15`).
+
+The known 2.03 `libmpr.so` hash can be compared locally if the matching file is available, but it is not a substitute for `av-cam.bin`.
+
+## Port sequence
+
+1. Verify exact firmware identity and hashes. Fail closed on any mismatch.
+2. Map AVC rows 0..14 and their create-channel counterparts; establish stock bytes and PAL/NTSC variants.
+3. Identify the ZV-E10 2.03 equivalents of the A7C 2.03 6K-1080 sites: SSYC state, APL0 bypass, IMOLA chroma/input stride, and any additional target-specific producer/consumer sites.
+4. Verify that the relevant sensor readout and pipeline can sustain the requested 59.94p/50p mode. Do not infer frame-rate support from the 6K-to-1080 label alone.
+5. Identify and hash the DCV tables if DCV support is included.
+6. Build a target-specific Unicorn model using the exact ZV-E10 2.03 image. Test every mode transition, mismatch refusal, OFF restoration, and byte-for-byte restoration.
+7. Only after all offline checks pass, prepare a separate review of any possible live validation. This research branch itself must remain non-deployable until then.
+
+## Current boundary
+
+No ZV-E10 2.03 patch offsets, mod binary, or installation instructions are provided by this research scaffold. Do not transplant A6400 or A7C addresses into the ZV-E10. The 6K-to-1080p pipeline is not established for ZV-E10 until the exact target image has been analyzed and its frame-rate path verified.
