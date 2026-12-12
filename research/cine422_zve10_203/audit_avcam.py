@@ -261,10 +261,10 @@ def main() -> int:
             )
         print(f"  vtable+{offset:#04x} -> {actual_pointer:#010x} {label}=PASS")
 
-    print("  selector mapping seen in code: context+0x790 == 1 -> base ID 0x52; == 2 -> base ID 0xA6.")
-    print("  selector == 3 has additional context-dependent branches; examples include IDs 0xA0, 0x8C, 0x90, 0xB1, 0x6F.")
+    print("  selector mapping: context+0x790 == 1 -> descriptor code 0x52; == 2 -> descriptor code 0xA6.")
+    print("  selector == 3 has additional context-dependent descriptor codes; examples include 0xA0, 0x8C, 0x90, 0xB1, 0x6F.")
     print("  SyncBranch branch value 3 stores selector value 2 at context+0x790.")
-    print("  IMPORTANT: internal ID 0xA6 is not mapped to a sensor geometry or 1080p59.94 movie mode.")
+    print("  IMPORTANT: descriptor code 0xA6 is not an accepted key in the following 23-entry IMX284 lookup.")
 
 
 
@@ -299,6 +299,57 @@ def main() -> int:
     print("  dispatcher uses vtable +0x48 for arg zero and +0x44 for nonzero; +0x44 updates mode/profile state.")
     print("  profile consumers call provider object at controller+0x284 vtable+0x14 with profile byte +0x128.")
     print("  profile array anchors are verified, but internal mode ID 0xA6 is NOT mapped to an entry or sensor geometry.")
+
+
+
+    # The +0x28 setter and +0x2c descriptor builder both use this same
+    # 23-key request map. A6 is a selector-derived descriptor code but is
+    # not a valid key in this table.
+    key_lookup_va = 0x63D2ABF0
+    key_lookup_sig = bytes.fromhex(
+        "10 b5 00 20 06 e0 52 f8 04 4b a1 42 01 d1 c0 b2 "
+        "10 bd 01 30 98 42 f6 d3 ff 20 10 bd"
+    )
+    check_exact(blob, va_to_offset(key_lookup_va), key_lookup_sig,
+                "IMX284 23-key lookup helper")
+    key_table_literal = u32(blob, va_to_offset(0x637ACED8))
+    key_table_va = 0x637ACE02 + key_table_literal
+    if key_table_va != 0x63E784E8:
+        raise ValueError(f"IMX284 key table pointer mismatch: {key_table_va:#010x}")
+    accepted_keys = tuple(
+        u32(blob, va_to_offset(key_table_va + index * 4))
+        for index in range(23)
+    )
+    expected_keys = (
+        0x0B, 0x37, 0x68, 0x4E, 0x01, 0x12, 0x08, 0x66,
+        0x0A, 0x03, 0x44, 0x05, 0x07, 0x46, 0x0F, 0x13,
+        0x1F, 0x89, 0x2F, 0xB2, 0xB3, 0xB4, 0xB5,
+    )
+    if accepted_keys != expected_keys:
+        raise ValueError(
+            "IMX284 accepted-key table mismatch: "
+            f"expected {[hex(x) for x in expected_keys]}, "
+            f"got {[hex(x) for x in accepted_keys]}"
+        )
+    if 0xA6 in accepted_keys:
+        raise ValueError("selector descriptor code 0xA6 unexpectedly appears in key table")
+    print(f"  accepted_key_table_va={key_table_va:#010x} count=23 keys={[hex(x) for x in accepted_keys]} PASS")
+    print("  selector code 0xA6 is absent from accepted keys.")
+
+    api_sites = (
+        (0x637AACA8, bytes.fromhex("10 b5 1c 46 02 b1 3b b9"), "IMX284 +0x2c wrapper"),
+        (0x63D2B012, bytes.fromhex("2d e9 f0 47 04 46 d2 f8 00 90"), "IMX284 +0x2c descriptor builder"),
+        (0x638F65FE, bytes.fromhex("14 f0 7b ff d4 f8 04 b5 2b f0 7f fd"), "selector-to-descriptor caller"),
+        (0x638F661C, bytes.fromhex("58 46 d9 f7 43 fe"), "descriptor writer call"),
+        (0x638F6622, bytes.fromhex("b4 f6 f9 fa 00 21 3a 46"), "controller getter before +0x2c dispatch"),
+        (0x638F662E, bytes.fromhex("b4 f6 3b fb"), "controller +0x2c dispatch call"),
+        (0x63D2B19C, bytes.fromhex("02 20 bd e8 f0 87"), "+0x2c key-miss return value 2"),
+    )
+    for va, signature, label in api_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+    print("  In the 0x638F65FE caller, descriptor word 0 comes from capture context+0x504.")
+    print("  +0x2c API resolves that word against the same 23-key table; a miss returns 2.")
 
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
