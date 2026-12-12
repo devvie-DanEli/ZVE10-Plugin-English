@@ -30,7 +30,26 @@ The following bases have the expected six-byte record signature `00 01 01 03 05 
 
 Their offsets from the AVC row table (`+0x49A0` and `+0x4B30`) match the established A6400/A7C layouts. They remain candidates until their ZV-E10 call sites are cross-referenced to the corresponding row groups.
 
-## 3. Candidate code sites and an important correction
+## 3. IMOLA input-format and stride sites
+
+### IMOLA input_image_chroma — high-confidence target-specific setter
+
+- Helper VA: `0x6368C924`.
+- Instruction VA / PA: `0x6368C976` / `0x0368C976`.
+- Stock bytes: `00 23 e3 61`.
+- Candidate instruction change: `00 23` (`movs r3,#0`) → `01 23` (`movs r3,#1`), matching the reference Cine422 behavior.
+
+This location is no longer inferred from a matching instruction offset alone. The ZV-E10 caller at `0x6368E848` proves the output-buffer relationship:
+
+1. At `0x6368E96E`, the caller invokes `0x6368C924` with `r3 = sp + 0x5c`.
+2. At `0x6368E9A4`, the same caller invokes the IMOLA open-parameter diagnostic `0x6368CFFC` with `r1 = sp + 0x20`.
+3. Therefore the helper output block is request `+0x3c`.
+4. Inside `0x6368C924`, `0x6368C976` sets `r3=0` and `0x6368C978` stores it at helper-output `+0x1c`, which is request `+0x58`.
+5. The diagnostic at `0x6368CFFC` reads request `+0x58` as `input_image_chroma`.
+
+The same helper maps source metadata byte `+0x2f` to request `+0x54` (`input_image_compress`), and byte `+0x36` to request `+0x50` (`input_image_bit_depth`). The diagnostic independently confirms these request offsets. This establishes `0x0368C976` as the ZV-E10's hard-coded chroma setter, not an unrelated metadata-normalization site.
+
+This is a high-confidence static mapping, not yet a validated recording result. The target-specific Unicorn replay and downstream output correctness still need to be checked.
 
 ### IMOLA InputBufferWidth ×2 — high-confidence structural candidate
 
@@ -39,28 +58,16 @@ Their offsets from the AVC row table (`+0x49A0` and `+0x4B30`) match the establi
 - The surrounding function reads a width-like value from `[r5,#0x798]`, stores it at `[r4,#0x1c]`, and branches on a separate state at `[r5,#0x7b0]`.
 - This resembles the reference conditional width-doubling patch for an uncompressed input. The precise ZV-E10 function identity, its caller chain into IMOLA start, and an instruction-level replay are still required.
 
-### The earlier chroma candidate at 0x0368C976 is rejected
+### IMOLA open-parameter field offsets
 
-The previous report incorrectly classified VA `0x6368C976` / PA `0x0368C976` as the IMOLA `input_image_chroma` site because its `movs r3,#0` instruction sits at the same relative offset as the A7M3 reference.
+The diagnostic routine at VA `0x6368CFFC` belongs to `enc/sfmc_enc_codec_video.cpp` and reads an existing IMOLA encoder open-parameter object:
 
-The actual ZV-E10 code at `0x6368C924` shows a different operation:
+- object `+0x38`: input-info-valid flag;
+- object `+0x50`: `input_image_bit_depth`;
+- object `+0x54`: `input_image_compress`;
+- object `+0x58`: `input_image_chroma`.
 
-- It reads a metadata byte from `[r1,#0x36]`.
-- It normalizes that byte to a Boolean and writes it to `[r4,#0x14]`.
-- It then executes `movs r3,#0` and writes zero to `[r4,#0x1c]`.
-
-This is a metadata-to-processing-parameter conversion, not proof of the encoder's chroma-format field. **Do not patch this address as an IMOLA chroma switch.** The actual ZV-E10 equivalent of `sfmc_enc_codec_video`'s hard-coded chroma assignment remains to be located.
-
-### IMOLA request fields — offsets confirmed, producer still unresolved
-
-A separate diagnostic routine at VA 0x6368CFFC belongs to enc/sfmc_enc_codec_video.cpp and reads an existing IMOLA encoder open-parameter object. The target disassembly reads:
-
-- object +0x50: input_image_bit_depth;
-- object +0x54: input_image_compress;
-- object +0x58: input_image_chroma;
-- object +0x38: input-info-valid flag guarding the diagnostic rows.
-
-These request-field offsets are now confirmed from the ZV-E10 image. The routine is a diagnostic dump, not the request builder: it does not assign the chroma field or demonstrate how YC metadata is transferred into the IMOLA open-parameter object. The actual instruction that supplies object +0x58 remains to be located.
+The routine is a diagnostic dump, not the request builder. Its value here is that it confirms the offsets used in the caller/output-buffer cross-reference above.
 
 ### APL0 bypass — unconfirmed candidate only
 
