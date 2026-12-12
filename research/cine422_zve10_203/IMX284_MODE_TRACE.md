@@ -81,7 +81,7 @@ The target's readout dispatcher helper at 0x63D2A758 selects between two IMX284 
 
 The function signature at 0x63D2A758 is checked byte-for-byte by the read-only validator.
 
-The +0x44 method at 0x637AD06C advances mode state. The requested internal mode is held at object +0x11C; the prior/current mode fields are maintained at +0x120 and +0x124. The method also copies the profile byte from object +0x128 to +0x129 as part of the transition. That profile byte is therefore a distinct state value from the requested mode ID.
+The +0x44 method at 0x637AD06C advances mode state. The requested internal mode is held at object +0x11C; the current mode is stored at +0x120 and the previous mode at +0x124. The method also copies the profile byte from object +0x128 to +0x129 as part of the transition. That profile byte is therefore a distinct state value from the requested mode ID.
 
 Two further consumers at 0x637AC228 and 0x637AC314 use this profile byte in a follow-on profile-object lookup. They load the object pointer at controller +0x284, call its vtable method +0x14 with the profile byte from controller +0x128, and then use the returned profile object. Their entry signatures are checked by the validator. This establishes a profile-provider object in the path, but does not yet establish which profile byte corresponds to each internal mode ID or which concrete register-array entry is ultimately selected.
 
@@ -121,7 +121,7 @@ No evidence currently connects internal ID 0xA6 to:
 
 The separate 60000/1001 timing observed in DFE/LiveView material must not be treated as proof of movie-recording sensor timing.
 
-## 6. Relationship to the AVC encoder table
+## 7. Relationship to the AVC encoder table
 
 The independent HD encoder table contains row 10 for 1920x1080 59.94p. That confirms the presence of a native HD59.94 encoder parameter record. It does not tell us which IMX284 internal mode feeds the row, what sensor dimensions are read, or whether a full-sensor oversampled input is available at that frame rate.
 
@@ -132,7 +132,7 @@ Keep these two layers separate:
 
 A matching nominal frame rate at the encoder does not establish an upstream 6K sensor mode.
 
-## 7. Current findings and next offline gates
+## 8. Current findings and next offline gates
 
 Established:
 - The exact target contains the IMX284 native mode controller and the capture-side selector.
