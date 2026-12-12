@@ -128,13 +128,28 @@ def main() -> int:
 
     chroma_va = 0x6368C976
     chroma_off = va_to_offset(chroma_va)
-    check_exact(blob, chroma_off, CHROMA_STOCK, "IMOLA chroma candidate")
+    check_exact(blob, chroma_off, CHROMA_STOCK, "rejected SDF metadata conversion site")
     print(
-        f"imola_input_image_chroma_candidate_va={chroma_va:#010x} "
+        f"rejected_as_imola_chroma_va={chroma_va:#010x} "
         f"pa={chroma_va - 0x60000000:#010x} "
-        f"stock={CHROMA_STOCK.hex()} candidate={bytes.fromhex('01 23').hex()}"
+        f"bytes={CHROMA_STOCK.hex()}"
     )
-    print("  context: same function-relative +0x52 field-write site as the A7M3 reference")
+    print(
+        "  disassembly context: reads [r1,#0x36], normalizes it to bool in [r4,#0x14], "
+        "then writes zero to [r4,#0x1c]; this is metadata-to-processing-param conversion, "
+        "not a proven IMOLA input_image_chroma field."
+    )
+
+    print("ssyc_serializer_sites:")
+    for va, expected in (
+        (0x6374AE88, bytes.fromhex("70 b5")),
+        (0x6391B21C, bytes.fromhex("2d e9 f0 4f")),
+        (0x63D8DD46, bytes.fromhex("2d e9 f0 47")),
+    ):
+        check_exact(blob, va_to_offset(va), expected, f"serializer/config function at {va:#x}")
+        print(f"  function_va={va:#010x} entry_signature=PASS")
+    print("  ImageSizeInfo copy logic: source row = base + index*0x40; +0x24->out+0x04; +0x28->out+0x08; +0x0a->out+0x2e; geometry[index*12+8]->out+0x2f")
+    print("  Liro mode config builds 3840x2160 descriptor values 0x2d7/0x2d9 and 1920x1080 descriptors 0x297/0x295 (field semantics still unresolved).")
 
     width_pa = 0x039FA568
     width_off = pa_to_offset(width_pa)
@@ -165,7 +180,8 @@ def main() -> int:
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
-    print("  Candidate patch bytes are not a deployable patch or a claim of a working port.")
+    print("  No ZV-E10 IMOLA chroma patch site is located; 0x0368C976 is explicitly rejected.")
+    print("  Candidate InputBufferWidth/APL0 bytes are not a deployable patch or a claim of a working port.")
     return 0
 
 
