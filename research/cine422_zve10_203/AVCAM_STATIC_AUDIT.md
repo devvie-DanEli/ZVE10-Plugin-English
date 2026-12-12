@@ -406,6 +406,15 @@ This is strong negative evidence for the requested 6K-to-1080p59.94 path within 
 
 The result does not establish physical cadence, pixel-buffer ownership/layout, or which sensor key the stock 1080p59.94 menu selects. Key 0x05 is especially relevant because it appears in the native movie-parameter query and returns 1996 × 1122 at a derived 59.94 fps, but its user-facing menu label remains unproven. This is the current boundary of the claim.
 
+
+
+### Native movie Mwrap configuration check
+
+The upstream ZV-E10 verifier also executes the original Mwrap constructor, header application, and script executor for five explicit sensor/drive-mode cases. Key 0x05 (drive 0x17) is accepted and applies a native movie Mwrap configuration with extent 0x909C8, pitch 0x1FC, +0x64 setting 0x2C, +0x68=0x7F0, +0x6C=0 and +0x70=1. Key 0x07 uses the same setting; key 0x0F uses another Mwrap script and the same +0x64=0x2C. The slower split keys 0x1F/0xB5 use +0x64=0x31.
+
+This makes key 0x05 a stronger stock movie-path candidate than timing arithmetic alone, but the verifier explicitly uses test-selected sensor keys. It does not prove that the user-facing 1080p59.94 setting selects 0x05. The Mwrap +0x44/+0x54 getters are transfer counters, not recovered buffer addresses; the test uses counter sentinels and does not recover a frame buffer or pixel content. The Mwrap path therefore strengthens mode-configuration provenance, not physical capture verification.
+
+
 Reference verifier/results:
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_receiver_profiles.py
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/receiver-profile-results.json
