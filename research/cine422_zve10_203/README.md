@@ -52,3 +52,10 @@ No ZV-E10 2.03 patch offsets, mod binary, or installation instructions are provi
 The uploaded ZV-E10 2.03 `av-cam.bin` has now been inspected offline. The partial findings, target-specific candidate addresses, and unresolved gates are recorded in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). A read-only validator for the exact pinned firmware image is in [audit_avcam.py](audit_avcam.py).
 
 Current status remains **not deployable**: the three ZV-E10 runtime SSYC fields are not yet identified, and the full-sensor 6K-to-1080p59.94 movie path is not yet proven. The candidate code sites must still pass target-specific instruction-level replay and call-path checks.
+
+
+## ADF YC stocker follow-up
+
+A target-specific static trace now identifies the ProcPinCtrlYc vtable, PinStockerInit / StockEntry paths, GetYcRecordingState, and the ten-entry 0x84-byte stocker ring. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md). The ring is a source-owner lead, not yet proven to be the three Cine422 SSYC source fields. The separate 0x120-byte property-key-0x11 payload consumed by the SSYC serializer remains unresolved.
+
+The audit was corrected to reject the earlier 0x0368C976 chroma-patch false positive. The true ZV-E10 IMOLA input-chroma assignment has not yet been located. The 1080p59.94 encoder row is confirmed, but the full-sensor 6K-to-1080p59.94 producer path is not.
