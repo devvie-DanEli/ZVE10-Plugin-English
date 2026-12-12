@@ -331,7 +331,59 @@ This is stronger than a mere timing-table coincidence, but the fields +0x208, +0
 
 The context-field writer is now mapped to the structured copy helper 0x63D74318 and its source pointer slot at 0x643D8648. The next offline gate is to identify who initializes that source pointer/record and recover the separate global-state-to-key lookup records. Only then can the candidate key be associated with the stock HD59.94 encoder row.
 
-## 9. Relationship to the AVC encoder table
+
+
+## 9. Native receiver geometry cross-check: stock 59.94 profiles are not 6K
+
+I found a ZV-E10-specific native receiver-profile test that executes the original CamCore lookup at 0x6377F690 and the original GetArcFrame routine at 0x637714D0. The test was run against the same av-cam.bin build: its report MD5 is cdcae9d4fdbf66a33704a4c7564e346d, which independently matches the uploaded image used by this branch (SHA-256 bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa).
+
+The upstream verifier executes 736 native profile lookups (23 initialized sensor-mode keys × 32 format selectors) and 46 original GetArcFrame calls (split flag 0/1 for every key). Its result marks mocks=[], cadence_measured=false and pixel_buffers_identified=false. The split-frame path expands rectangles using 0x63D07026 and merges them using 0x63D06F98. This is native software/geometry evidence, not a sensor capture or pixel-buffer test.
+
+### Every 59.94-fps provider candidate
+
+The provider timing calculation identifies six accepted keys at 59.940 fps. The native GetArcFrame results for each are:
+
+| Key | Active rectangle | Split=0 | Split=1 |
+|---:|---:|---|---|
+| 0x01 | 1996 × 570 | success | status 11 |
+| 0x03 | 1996 × 800 | success | status 11 |
+| 0x44 | 1996 × 1332 | success | status 11 |
+| 0x05 | 1996 × 1122 | success | status 11 |
+| 0x0F | 1024 × 684 | success | status 11 |
+| 0xB2 | 1996 × 1122 | success | status 11 |
+
+All six use the nonsplit receiver path. None returns a 6000-pixel-wide geometry, and none succeeds through the split profile request in this test. Key 0x05 is additionally included in the separate native movie-parameter query: that query returns compress_type=0 and VDNum=1 for key 0x05. This makes it an especially relevant movie-path candidate, but the result does not label it as the user-facing 1920×1080 59.94p menu setting.
+
+### Where the high-resolution profiles appear
+
+The same test resolves the larger active rectangles on other, slower keys:
+
+| Key | Provider-derived rate | Active rectangle | Split path |
+|---:|---:|---:|---|
+| 0x1F | 23.976 fps | 6000 × 3376 | split=1 |
+| 0x89 | 25.000 fps | 6000 × 3376 | split=1 |
+| 0x13 | 29.970 fps | 4896 × 2760 | split=1 |
+| 0xB4 | 29.970 fps | 4896 × 2760 | split=1 |
+| 0xB5 | 23.976 fps | 4896 × 2760 | split=1 |
+
+The separate native movie-parameter query also returns compress_type=3 and VDNum=2 for keys 0x1F, 0x89, 0x13, 0xB4 and 0xB5; keys 0x05, 0x07 and 0x0F return compress_type=0 and VDNum=1. These are literal native record fields, not conclusions about ADC precision or final encoded output format.
+
+### What this changes for Cine422
+
+This is the strongest evidence so far against the requested stock 6K-to-1080p59.94 path. In the recovered native provider/receiver configuration, every 59.94-fps key resolves to an active rectangle no wider than 1996 pixels (the 0x0F case is 1024 pixels). The 6000 × 3376 split rectangle appears at 23.976 or 25 fps, while the 4896 × 2760 split rectangle appears at 29.970 fps.
+
+Therefore, the existing Cine422-style encoder input changes alone cannot create a 6K sensor/receiver stream at 59.94 fps. A 6K60 port would need an additional, presently unidentified sensor/receiver/DFE mode configuration and a valid throughput path. This result does not prove that a custom sensor mode is physically impossible, but it does mean the stock 23-key profile data does not supply one.
+
+The test does not measure real camera cadence, prove that any one key is selected by the stock 1080p59.94 menu, or identify actual pixel buffers. The remaining UI-to-key link is still required before we can definitively label key 0x05 as the stock HD60 sensor profile.
+
+References:
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/REPORT.md
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_receiver_profiles.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/receiver-profile-results.json
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_movie_native_params.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/movie-native-param-results.json
+
+## 10. Relationship to the AVC encoder table
 
 The independent HD encoder table contains row 10 for 1920x1080 59.94p. That confirms the presence of a native HD59.94 encoder parameter record. It does not tell us which IMX284 internal mode feeds the row, what sensor dimensions are read, or whether a full-sensor oversampled input is available at that frame rate.
 
@@ -342,7 +394,7 @@ Keep these two layers separate:
 
 A matching nominal frame rate at the encoder does not establish an upstream 6K sensor mode.
 
-## 10. Current findings and next offline gates
+## 11. Current findings and next offline gates
 
 Established:
 - The exact target contains the IMX284 native mode controller and the capture-side selector.
