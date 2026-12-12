@@ -178,46 +178,45 @@ A special conditional path exists for internal ID 0x11 when the controller's glo
 
 ### Capture-side selector
 
-The capture-side helper at 0x6390B4F8 calculates an internal sensor mode ID from fields in a capture context. The helper examines selector field context +0x790 and, depending on that selector, uses additional context values including +0x504, +0x85C, +0x208, +0x48, +0x4C, and +0x78C.
+The capture-side helper at 0x6390B4F8 reads context +0x790 and computes a value stored at context +0x504. In its ordinary selector-switch branch (global byte gate clear), selector 1 yields 0x52, selector 2 yields 0xA6, and selector 3 follows context-dependent branches yielding values including 0xA0, 0x8C, 0x90, 0xB1 and 0x6F. These are capture descriptor codes until their consumer semantics are established, not proven IMX284 mode IDs.
 
-The following mappings are visible in the target code:
+The caller at 0x638F65FE invokes this helper, loads context +0x504 into r11, and supplies r11 as descriptor word 0 to the descriptor writer at 0x638D02A8. It then calls wrapper 0x637AACA8, which dispatches through IMX284 vtable +0x2C to 0x63D2B012. This API looks up descriptor word 0 in the controller provider's 23-key table. If no key is found, it branches to 0x63D2B19C and returns 2.
 
-| Capture context +0x790 | Result |
-|---:|---:|
-| 1 | base internal mode ID 0x52 |
-| 2 | base internal mode ID 0xA6 |
-| 3 | conditional branches produce IDs including 0xA0, 0x8C, 0x90, 0xB1, and 0x6F |
-| Other branches | include a 0xC0 selection |
-
-These are internal IDs, not documented frame sizes or frame rates. In particular, no evidence currently maps ID 0xA6 to 6000-wide sensor readout, 1080p59.94, or a Cine422-compatible YC stream.
+The table pointer is VA 0x63E784E8 and its 23 keys are:
+0x0B, 0x37, 0x68, 0x4E, 0x01, 0x12, 0x08, 0x66, 0x0A, 0x03, 0x44, 0x05, 0x07, 0x46, 0x0F, 0x13, 0x1F, 0x89, 0x2F, 0xB2, 0xB3, 0xB4, 0xB5.
+The selector code 0xA6 is absent. Therefore, when the observed caller passes 0xA6, the +0x2C API misses the key table and returns 2. This is a statically established lookup outcome, not a runtime camera test and not proof that all recording modes use this same caller.
 
 ### ImageParamCapture sync branch
 
-The routine at 0x638DA894 is identified as an ImageParamCapture sync-branch path by its diagnostic strings and code behavior. It reads a branch/state value from context +0x314. One branch, where that value is 3, selects value 2 and stores it in the capture context +0x790 at 0x638DA9EE. The same routine copies a value from +0x1B0 to +0x504 and computes the derived +0x788 field.
+The routine at 0x638DA894 reads context +0x314. One branch where that value is 3 stores selector value 2 at context +0x790 (store at 0x638DA9EE), and copies context +0x1B0 to +0x504 before the selector helper later calculates its own descriptor code. The semantic meaning of branch value 3 remains unresolved; it is not established as the stock HD60 movie-setting selection.
 
-This proves one producer of selector value 2. It does not identify the Sony ImageRecordSetting enum meaning of branch value 3, nor prove that the branch corresponds to an HD60 recording choice. The selector's other producers and the complete UI/recording-setting producer chain remain to be mapped.
+### 23-key lookup on the native +0x28 setter
+
+The separate +0x28 setter at 0x637ACD98 also calls 0x63D2ABF0 with count 0x17 and the table at 0x63E784E8. The accepted key list above is the concrete request-key set, despite the setter's preliminary numeric range check of 1..0xDA. Unknown keys return lookup index 0xFF and take the setter's failure return path (return 2).
 
 ### Sensor register-profile gap
 
-The controller setter's mode-ID lookup has not yet been tied to a concrete IMX284 register list and readout geometry. The candidate register/profile table structures at 0x645BC738 and 0x645BC804, and data arrays in the 0x64618xxx region, still need to be decoded and cross-referenced against the selected internal IDs. The 60000/1001 timing noted in the separate DFE/LiveView material is not evidence of the movie recording sensor scan timing.
+The controller constructor initializes a provider subobject at controller +0x3C4 and stores its pointer at controller +0x284. It passes count 0x17 and key table 0x63E784E8 to the provider initializer. The provider's indexed accessors return several classes of profile records using bases at object +0x10/+0x14/+0x18/+0x1C/+0x20 and strides 0x30/0x78/0x38/0x14/0x08. The relationship between these records and the two sensor register arrays at 0x645BC738 / 0x645BC804 still needs to be completed.
+
+The observed selector code 0xA6 is not in the 23-key table, and the +0x2C API returns 2 for that miss in the 0x638F65FE caller. This means the prior assumption that code 0xA6 directly selects a sensor profile is not supported. The actual accepted key used by the stock movie modes and its profile-to-readout mapping remain unknown. The 60000/1001 timing noted in separate DFE/LiveView material is not evidence of movie recording sensor scan timing.
 
 ### Interpretation and next gates
 
 What is now established:
 - ZV-E10 2.03 has a native IMX284 mode controller and a capture-side internal-mode selector.
-- The selector value 2 produces internal mode ID 0xA6.
+- Selector value 2 produces descriptor code 0xA6 in the ordinary branch; it is not an accepted profile key.
 - An ImageParamCapture branch can write selector value 2.
 - The controller setter accepts IDs 1 through 0xDA and performs a target-specific mode lookup.
 - The native HD encoder table independently contains a 1920x1080 59.94p record.
 
 What remains unproven:
 - What user-facing movie setting creates the observed branch value 3.
-- Whether selector 2 / ID 0xA6 is used by stock 1080p59.94 recording.
-- Which register sequence and sensor crop/scan geometry are selected by ID 0xA6.
+- Whether selector value 2 is used by stock 1080p59.94 recording, and why the observed +0x2C call then supplies the rejected code 0xA6.
+- Which accepted request key/profile selects the relevant sensor register sequence and crop/scan geometry.
 - Whether that sensor output is connected to the YC/SSYC/IMOLA input path used by the Cine422 modification.
 - Whether the end-to-end path sustains 59.94 frames per second.
 
-Next offline work should resolve the branch producer and the internal-ID-to-register-profile table before any candidate patch is considered. No ID mapping is to be guessed from the numeric value or copied from A6400/A7C firmware.
+Next offline work should explain the selector-code-0xA6 lookup miss, decode the provider constructor's profile arrays, and map the accepted stock movie-mode keys to register sequences before any candidate patch is considered. No ID mapping is to be guessed from the numeric value or copied from A6400/A7C firmware.
 
 
 
