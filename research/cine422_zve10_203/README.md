@@ -104,3 +104,10 @@ The provider accessor map has also been corrected: vtable +0x14 returns 0x30-byt
 ## Capture parameter-record provenance
 
 The condition behind the candidate key-0x01 branch is now traced to a structured parameter copy. Setup routine 0x638D8EC4 calls 0x63D74318 to copy a record into context+0x6474. The word at +0x6474 comes from source-record+0, and byte +0x6488 comes from source-record+0x5e. The source-record pointer is held at global object 0x643D85EC+0x5c, whose slot is zero in the supplied static av-cam.bin image. The copy helper and field readers are now part of the read-only validator. The source pointer's runtime initializer and the meaning of the record fields remain unresolved, so the C2/3 combination still cannot be labeled as the stock HD59.94 setting. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md).
+
+
+## Native receiver-profile result changes the 6K60 assessment
+
+A native CamCore/GetArcFrame test for the exact same firmware build checked all 23 accepted IMX284 keys. Every provider key with a 59.94-fps timing calculation resolves to a nonsplit active rectangle no wider than 1996 pixels: 0x01 (1996×570), 0x03 (1996×800), 0x44 (1996×1332), 0x05 (1996×1122), 0x0F (1024×684) and 0xB2 (1996×1122). The full 6000×3376 split geometry instead appears for key 0x1F at 23.976 fps and key 0x89 at 25 fps; 4896×2760 appears for other 23.976/29.97 keys.
+
+This is strong evidence that the stock native provider/receiver profile set does not contain 6K-class readout at 59.94 fps. It does not identify which key the user-facing HD60 setting selects, measure physical cadence or prove pixel-buffer contents. The new section in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md) records the full caveats and sources; the validator now checks the receiver function signatures and hashes of the corresponding 0x100-byte firmware profile records.
