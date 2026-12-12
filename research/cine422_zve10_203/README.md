@@ -58,4 +58,11 @@ Current status remains **not deployable**: the three ZV-E10 runtime SSYC fields 
 
 A target-specific static trace now identifies the ProcPinCtrlYc vtable, PinStockerInit / StockEntry paths, GetYcRecordingState, and the ten-entry 0x84-byte stocker ring. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md). The ring is a source-owner lead, not yet proven to be the three Cine422 SSYC source fields. The separate 0x120-byte property-key-0x11 payload consumed by the SSYC serializer remains unresolved.
 
-The audit was corrected to reject the earlier 0x0368C976 chroma-patch false positive. The true ZV-E10 IMOLA input-chroma assignment has not yet been located. The 1080p59.94 encoder row is confirmed, but the full-sensor 6K-to-1080p59.94 producer path is not.
+The ZV-E10 IMOLA input_image_chroma setter is now high-confidence mapped at PA 0x0368C976. Its caller proves the output-buffer offset (request +0x3c), and the open-parameter diagnostic confirms that the store lands at input_image_chroma (request +0x58). The stock instruction forces zero; the reference-style candidate changes it to one. Target-specific replay and recording validation are still outstanding. The 1080p59.94 encoder row is confirmed, but the full-sensor 6K-to-1080p59.94 producer path is not.
+
+
+## Latest IMOLA data-flow correction
+
+The actual target call path is documented in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). In brief, 0x6368E848 builds the IMOLA open parameters, calls 0x6368C924 with an output record at request +0x3c, and later passes that same request base to the diagnostic at 0x6368CFFC. The helper's store at 0x6368C978 therefore writes request +0x58, which the diagnostic identifies as input_image_chroma. The instruction at 0x6368C976 currently sets zero. This is a real target-specific chroma setter, not merely a matching offset signature.
+
+The matching IMOLA InputBufferWidth ×2 site remains a candidate pending full function/caller replay. The APL0 site remains an unconfirmed signature candidate. The 0x120-byte VDF key-0x11 input-command properties are not yet linked to the producer's out_pin0_send source property, and the 10-entry ADF YC stocker is a separate source-owner lead rather than a proven SSYC patch target.
