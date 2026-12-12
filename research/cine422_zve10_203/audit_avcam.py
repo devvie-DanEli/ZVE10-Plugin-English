@@ -298,7 +298,7 @@ def main() -> int:
     print(f"  packed_register_pool={pool_va:#010x} prefix={pool_prefix.hex()} PASS")
     print("  dispatcher uses vtable +0x48 for arg zero and +0x44 for nonzero; +0x44 updates mode/profile state.")
     print("  profile consumers call provider object at controller+0x284 vtable+0x14 with profile byte +0x128.")
-    print("  profile array anchors are verified, but internal mode ID 0xA6 is NOT mapped to an entry or sensor geometry.")
+    print("  profile array anchors are verified, but selector-derived descriptor code 0xA6 is rejected by the observed 23-key lookup; its recording-mode meaning remains unresolved.")
 
 
 
