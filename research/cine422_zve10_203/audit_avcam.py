@@ -177,6 +177,38 @@ def main() -> int:
     if apl_hits != [apl_off]:
         raise ValueError("APL0 stock signature is not unique")
 
+    print("adf_yc_stocker:")
+    stocker_sites = (
+        (0x63600174, bytes.fromhex("13 b5"), "PinStockerInit"),
+        (0x63600280, bytes.fromhex("f0 b5"), "StockEntry"),
+        (0x63600AE0, bytes.fromhex("37 b5"), "GetStockedYcEntry wrapper"),
+        (0x63600F1C, bytes.fromhex("70 b5"), "GetYcRecordingState"),
+        (0x6360AB08, bytes.fromhex("70 b5"), "stocker singleton initializer"),
+        (0x6360AB54, bytes.fromhex("30 b5"), "stocker clear"),
+        (0x6360AC0C, bytes.fromhex("30 b5"), "stocker pop/copy"),
+        (0x6360AC6C, bytes.fromhex("38 b5"), "stocker append wrapper"),
+        (0x63C52BAA, bytes.fromhex("70 b5"), "stocker append"),
+        (0x63C52BD8, bytes.fromhex("0a 29 38 b5"), "stocker get-entry"),
+        (0x63C52C20, bytes.fromhex("38 b5"), "stocker pop"),
+    )
+    for va, signature, label in stocker_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} entry_signature=PASS")
+
+    singleton_literal = u32(blob, va_to_offset(0x6360AB44))
+    singleton_va = 0x6360AB20 + singleton_literal
+    if singleton_literal != 0x00C00064 or singleton_va != 0x6420AB84:
+        raise ValueError(
+            f"stocker singleton literal changed: literal={singleton_literal:#x}, "
+            f"resolved_va={singleton_va:#x}"
+        )
+    print(
+        f"  singleton_va={singleton_va:#010x} literal={singleton_literal:#010x} "
+        "ring_count=10 record_stride=0x84"
+    )
+    print("  ring_indices: read=object+4, write=object+5, count=object+6")
+    print("  ring_bytes: object+8 .. object+8+10*0x84")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
