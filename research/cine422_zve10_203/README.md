@@ -45,3 +45,10 @@ The known 2.03 `libmpr.so` hash can be compared locally if the matching file is 
 ## Current boundary
 
 No ZV-E10 2.03 patch offsets, mod binary, or installation instructions are provided by this research scaffold. Do not transplant A6400 or A7C addresses into the ZV-E10. The 6K-to-1080p pipeline is not established for ZV-E10 until the exact target image has been analyzed and its frame-rate path verified.
+
+
+## Latest static audit
+
+The uploaded ZV-E10 2.03 `av-cam.bin` has now been inspected offline. The partial findings, target-specific candidate addresses, and unresolved gates are recorded in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). A read-only validator for the exact pinned firmware image is in [audit_avcam.py](audit_avcam.py).
+
+Current status remains **not deployable**: the three ZV-E10 runtime SSYC fields are not yet identified, and the full-sensor 6K-to-1080p59.94 movie path is not yet proven. The candidate code sites must still pass target-specific instruction-level replay and call-path checks.
