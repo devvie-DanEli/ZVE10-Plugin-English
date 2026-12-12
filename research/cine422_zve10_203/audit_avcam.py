@@ -140,6 +140,19 @@ def main() -> int:
         "not a proven IMOLA input_image_chroma field."
     )
 
+    open_param_va = 0x6368CFFC
+    check_exact(
+        blob,
+        va_to_offset(open_param_va),
+        bytes.fromhex("2d e9 47 f0"),
+        "IMOLA open-parameter diagnostic entry",
+    )
+    print(
+        f"imola_open_param_diagnostic_va={open_param_va:#010x} "
+        "request_fields: bit_depth=+0x50 compress=+0x54 chroma=+0x58 valid=+0x38"
+    )
+    print("  diagnostic only: this routine reads/logs an existing request; it is not the request builder.")
+
     print("ssyc_serializer_sites:")
     for va, expected in (
         (0x6374AE88, bytes.fromhex("70 b5")),
