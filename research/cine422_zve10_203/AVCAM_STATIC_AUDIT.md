@@ -236,3 +236,52 @@ The ZV-E10-specific sensor-pipeline reference documents 0x645BC738 as the frame-
 
 The validator now checks the dispatcher and the two profile-consumer entry signatures, both arrays' first four words, and the register-pool prefix. The mapping from mode ID to profile byte to chosen array/resource remains unresolved.
 
+
+
+
+## 11. IMX284 provider records: native execution cross-check and timing candidates
+
+A separate ZV-E10 reverse-engineering reference executed the original concrete IMX284 constructor 0x637ABBE4 and provider initializer 0x63D2B564 in an offline ARM/Unicorn harness. The valid initializer input is driver +0x134 (InitParam), not driver +0x28C. The provider object is at driver +0x284 / subobject +0x3C4, with vtable 0x64588FB0, count 23, and key list 0x63E784E8. It runs the original per-entry initializer for all 23 keys and calls the native header/timing/geometry getters. The harness intercepts logging and atexit and supplies memcpy/memset memory helpers; no sensor transfer or physical cadence is represented.
+
+The upstream provider words identify runtime output records at:
+- provider +0x10: 0x6426B804, 23 records of 0x30 bytes (header);
+- provider +0x14: 0x6426BC54, 23 records of 0x78 bytes (timing);
+- provider +0x18: 0x6426C71C, 23 records of 0x38 bytes (geometry);
+- provider +0x24: common clock record 0x63EB3D4C, divisor value 72 at record +2;
+- provider +0x30: ROM source table 0x63E77968;
+- provider +0x34: separate ROM source table 0x63E77E14;
+- provider +0x38: native H-period source 0x63E78880, 0x18-byte stride.
+
+The 0x63E77E14 source is provider +0x34, not +0x30. This offset is taken from the upstream native provider log and corrects the earlier tentative field label.
+
+The native verifier uses helper 0x63D2B4BA to calculate fractional H period, then derives frame period from H period × V × header VDNum. The microsecond interpretation is inferred from the native arithmetic and its NTSC/PAL-like rates, not physically measured. Selected results:
+
+| Accepted key | Drive mode | MIPI packet bits | H | V | VDNum | Derived rate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0x01 | 0x15 | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x03 | 0x1E | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x44 | 0x38 | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x05 | 0x17 | 12 | 840 | 1430 | 1 | 59.940 fps |
+| 0x0F | 0x1C | 12 | 1232 | 975 | 1 | 59.940 fps |
+| 0xB2 | 0x91 | 12 | 938 | 1280 | 1 | 59.940 fps |
+| 0x07 | 0x18 | 12 | 858 | 1750 | 1 | 47.952 fps |
+| 0xB3 | 0x92 | 12 | 1173 | 1280 | 1 | 47.952 fps |
+| 0x13 | 0x00 | 8 | 840 | 1430 | 2 | 29.970 fps |
+| 0xB4 | 0x93 | 8 | 840 | 1430 | 2 | 29.970 fps |
+| 0x1F | 0x04 | 8 | 862 | 1740 | 2 | 23.976 fps |
+| 0xB5 | 0x94 | 8 | 1050 | 1430 | 2 | 23.976 fps |
+| 0x89 | 0x68 | 8 | 827 | 1740 | 2 | 25.000 fps |
+
+The native packet bit count is returned by a separate MIPI packet-type decoder; it is not proof of ADC precision. Distinct provider keys can share a derived frame rate while having different H/V timing, headers and geometry records.
+
+The separate native sensor-mode/resource test runs input IDs 1..0xDA through normalization 0x638CF8B0, drive-mode conversion 0x638CE894, and default resource lookup 0x637A6D78. For input 0xA6, normalization leaves the code unchanged, conversion yields drive mode 0x80, and the default resource lookup returns zero. The family lookup has a non-null fallback even for unsupported drive mode 0xBA, so its pointer cannot be used as a support indicator. This corroborates the existing 23-key miss: selector-derived 0xA6 is not present in the provider key list and has no default DFE resource in the separate lookup path. Runtime overrides and alternative caller paths remain open.
+
+These upstream native execution artifacts are cross-reference evidence for the ZV-E10 reverse-engineering work. I have not independently rerun that harness against the pinned SHA-256 image in this isolated branch. Consequently, the candidate 59.94 keys are not yet assigned to stock 1080p59.94 movie recording, and they do not prove full-width/6K readout or oversampling.
+
+Reference scripts/results:
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_imager_provider.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/imager-provider-results.json
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_sensor_mode_map.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/sensor-mode-results.json
+
+
