@@ -219,3 +219,21 @@ What remains unproven:
 
 Next offline work should resolve the branch producer and the internal-ID-to-register-profile table before any candidate patch is considered. No ID mapping is to be guessed from the numeric value or copied from A6400/A7C firmware.
 
+
+
+## 10. IMX284 readout dispatcher and register-profile resources
+
+The exact target also contains a readout dispatcher at VA 0x63D2A758. It chooses controller vtable +0x48 (0x637AB588) for a zero second argument and +0x44 (0x637AD06C) for a nonzero argument. The +0x44 method updates mode-transition state using requested mode object +0x11C, current/prior fields +0x120/+0x124, and copies a profile byte from +0x128 to +0x129.
+
+Two functions, 0x637AC228 and 0x637AC314, consume that profile byte through a provider object at controller +0x284: they call its vtable +0x14 with the byte at controller +0x128 and use the returned profile object. This shows a profile-provider stage between the stored byte and downstream configuration, but does not yet identify the selected profile for internal mode ID 0xA6.
+
+Two target-side mode/profile array structures were checked:
+- VA 0x645BC738: first four words 0x646187DE, 0x646187DE, 0x646186FA, 0x64618642.
+- VA 0x645BC804: first four words 0x6449ACE8, 0x6461879A, 0x646188B2, 0x6461879E.
+
+The target's first array entries point into the packed IMX284 (u16 register,u16 value) resource area documented at 0x6461861E..0x64618916. The 16-byte pool prefix at 0x6461861E is 1a 00 00 00 2e 00 0a 00 11 00 18 00 76 09 04 00. The second array starts with 0x6449ACE8, so its representation must not be assumed identical without tracing its consumer.
+
+The ZV-E10-specific sensor-pipeline reference documents 0x645BC738 as the frame-synchronous Mode-1 table; it references 0x646187DE twice and then 0x646186FA for the third 0x0832 stream-latch write. The corresponding Mode-1 live-view geometry in the reference code is 1996x1122 active crop with 2016-pixel stride. This is Mode-1 live-view evidence, not proof about selector 2 / internal ID 0xA6 or a 6K movie mode.
+
+The validator now checks the dispatcher and the two profile-consumer entry signatures, both arrays' first four words, and the register-pool prefix. The mapping from mode ID to profile byte to chosen array/resource remains unresolved.
+
