@@ -196,7 +196,19 @@ The separate +0x28 setter at 0x637ACD98 also calls 0x63D2ABF0 with count 0x17 an
 
 ### Sensor register-profile gap
 
-The controller constructor initializes a provider subobject at controller +0x3C4 and stores its pointer at controller +0x284. It passes count 0x17 and key table 0x63E784E8 to the provider initializer. The provider's indexed accessors return several classes of profile records using bases at object +0x10/+0x14/+0x18/+0x1C/+0x20 and strides 0x30/0x78/0x38/0x14/0x08. The relationship between these records and the two sensor register arrays at 0x645BC738 / 0x645BC804 still needs to be completed.
+The controller constructor initializes a provider subobject at controller +0x3C4 and stores its pointer at controller +0x284. It passes count 0x17 and key table 0x63E784E8 to the provider initializer. The provider vtable at 0x64588FB0 exposes these indexed accessors:
+
+| Vtable offset | Function | Provider base pointer | Stride | Record |
+|---:|---:|---:|---:|---|
+| +0x14 | 0x637AD4C8 | +0x10 | 0x30 | Header |
+| +0x18 | 0x637AD4F0 | +0x14 | 0x78 | Timing |
+| +0x1C | 0x637AD518 | +0x18 | 0x38 | Geometry |
+| +0x20 | 0x637AD540 | +0x1C | 0x14 | Auxiliary |
+| +0x24 | 0x637AD568 | +0x20 | 0x08 | Auxiliary |
+
+The consumers at 0x637AC228, 0x637AC314 and 0x637AC3B4 call vtable +0x14, so they read the 0x30-byte header records, not the timing or geometry records. Their use of header fields is a target-specific code fact; it does not decode sensor readout geometry. The accessors' entry signatures and vtable words are checked by the current read-only validator.
+
+The relationship between the timing/geometry records and the two sensor register arrays at 0x645BC738 / 0x645BC804 still needs to be completed. In particular, having a geometry record for a key is not yet proof of the actual active pixel dimensions or sensor crop.
 
 The observed selector code 0xA6 is not in the 23-key table, and the +0x2C API returns 2 for that miss in the 0x638F65FE caller. This means the prior assumption that code 0xA6 directly selects a sensor profile is not supported. The actual accepted key used by the stock movie modes and its profile-to-readout mapping remain unknown. The 60000/1001 timing noted in separate DFE/LiveView material is not evidence of movie recording sensor scan timing.
 
@@ -284,4 +296,59 @@ Reference scripts/results:
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_sensor_mode_map.py
 - https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/sensor-mode-results.json
 
+
+
+
+## 12. Capture-context mode-key producers and 59.94-fps candidate
+
+The earlier selector analysis at 0x6390B4F8 is not the only source of context +0x504. The general capture setup caller at 0x638FFEAE invokes 0x6390B214 to initialize the key, then calls 0x6390C760. That later routine calls 0x6390B29C at 0x6390C89E, so the second routine may recalculate or replace the first value before later sensor setup.
+
+### Initial key at 0x6390B214
+
+Function 0x6390B214 reads context +0x6844:
+- value 7 selects key 0x2F directly;
+- otherwise it calls 0x63D8A0A4 to decide whether a global-state-backed path is active;
+- the active path classifies global word VA 0x6426EBEC through 0x637B5904.
+
+The classifier maps:
+- global word 0x01 -> return 3;
+- 0x09 or 0xBB -> return 2;
+- 0x31..0x37, 0xEE, 0xEF, 0xBC, and 0xFD..0xFF -> return 1;
+- other values -> return 0.
+
+When the classifier returns 3 (global word 0x01), 0x6390B214 writes key 0x01 to context +0x504. For classification results 1 or 2, it calls 0x637B5970, which may translate the raw global word to a key. The helper uses a separate key-to-mode provider lookup; it does not use the 23-key provider's direct index as the global-state code. The semantic label for global word 0x6426EBEC is still unknown.
+
+When the global path is inactive, 0x6390B214 calls 0x6395B074 with context +0x208, +0x794 and +0x9F0. Observed key returns include 0x35 for +0x208=0x1B, 0x6F for +0x208=0x21, 0x0C for +0x208=5, and combinations of +0x794/+0x9F0 yielding 0x4E, 0x4F, 0x35, 0x17 or 0x0B. A later nonzero byte at object +0x86, read through the global object at GOT slot 0x6463CC24, overrides context +0x504. The selected value is normalized by 0x638CF8B0 into context +0x788.
+
+### Global-state-to-key provider is not in the supplied image
+
+The translator 0x63D2B92E obtains the IMX284 controller, calls vtable +0x94 (target 0x637AB004), then uses a table object with:
+- entry count at object +0x08;
+- records pointer at object +0x0C;
+- 0x18-byte record stride;
+- global-state lookup key at record +0x04;
+- translated sensor key at record +0x14.
+
+The search helper 0x637B2B40 performs the record scan. However, the vtable +0x94 getter loads its table-object pointer through VA 0x6464553E. That pointer slot lies beyond the uploaded av-cam.bin extent (image end VA 0x646430AC). Its runtime table contents therefore cannot be recovered from the supplied binary alone. No runtime camera state was read to fill this gap. The global-state-to-key mapping remains unresolved.
+
+### Recalculation at 0x6390B29C
+
+The routine 0x6390B29C switches on context +0x208 using a 34-entry Thumb jump table at VA 0x6390B2C0.
+
+| Values at context +0x208 | Branch | Result |
+|---|---|---|
+| 0, 3, 23, 28 | 0x6390B304 | Special context-state path |
+| 1, 2, 7, 8, 9, 19, 20, 24, 26, 27, 31, 32, 33 | 0x6390B3AE | May adapt current key 0x0B/0x35 to 0x68/0x69 after a support query |
+| 4, 6, 10..18, 21, 22, 29, 30 | 0x6390B3F2 | Diagnostic/error path, code 0x122 |
+| 5, 25 | 0x6390B436 | Return without changing the key |
+
+The special branch 0x6390B304 can select key 0x01 when context +0x6844 is nonzero, context +0x6474 equals 0xC2, and byte context +0x6488 equals 3. Its other cases can select 0x37, 0x4E, 0x68 or 0x0B depending on +0x6488/+0x9F0 and the 0x63D2A620 support query. Another guarded branch can write descriptor code 0xA6 when the current value is 0xA4 and specific checks at +0x812 and +0x6858 are clear; that does not make 0xA6 a valid key in the 23-entry provider table.
+
+### Assessment
+
+The upstream native provider test calculates 59.940 fps for accepted key 0x01 (H=619, V=1940, VDNum=1). The actual firmware contains at least two ways to select 0x01: the initial branch when global word 0x6426EBEC equals 0x01, and the later +0x208 branch when +0x6474=0xC2 and +0x6488=3.
+
+This elevates 0x01 from a timing-only candidate to a real capture-context selection candidate. It still does not prove that either condition corresponds to the user-facing 1920x1080 59.94p movie setting. The semantic owners of those context/global fields remain unknown, and 0x6390C760 calls the second key routine after the first initialization. The final key used by stock HD59.94 recording is not yet confirmed.
+
+The next offline gate is to identify the context-field writers/owners and recover the separate global-state-to-key table from a legitimate static source. Then the final accepted key can be tied to the AVC HD59.94 row and its geometry record.
 
