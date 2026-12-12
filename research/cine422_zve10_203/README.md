@@ -111,3 +111,8 @@ The condition behind the candidate key-0x01 branch is now traced to a structured
 A native CamCore/GetArcFrame test for the exact same firmware build checked all 23 accepted IMX284 keys. Every provider key with a 59.94-fps timing calculation resolves to a nonsplit active rectangle no wider than 1996 pixels: 0x01 (1996×570), 0x03 (1996×800), 0x44 (1996×1332), 0x05 (1996×1122), 0x0F (1024×684) and 0xB2 (1996×1122). The full 6000×3376 split geometry instead appears for key 0x1F at 23.976 fps and key 0x89 at 25 fps; 4896×2760 appears for other 23.976/29.97 keys.
 
 This is strong evidence that the stock native provider/receiver profile set does not contain 6K-class readout at 59.94 fps. It does not identify which key the user-facing HD60 setting selects, measure physical cadence or prove pixel-buffer contents. The new section in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md) records the full caveats and sources; the validator now checks the receiver function signatures and hashes of the corresponding 0x100-byte firmware profile records.
+
+
+## Native Mwrap path adds evidence for key 0x05
+
+A separate native Mwrap test explicitly constructs movie-output configuration for sensor key 0x05 (drive 0x17), as well as keys 0x07/0x0F and slower 6K-class keys 0x1F/0xB5. Key 0x05 uses Mwrap +0x64 setting 0x2C and resolves to 1996×1122 at the native 59.94-fps timing calculation. This makes it a stronger candidate for the stock HD59.94 path, but the test selected the key as an input and does not identify the physical camera menu choice. The test's +0x44/+0x54 fields are transfer counters, not recovered frame addresses; no pixels or real cadence were measured. The exact target Mwrap routines and script table anchors are now checked by the read-only validator.
