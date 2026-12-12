@@ -266,6 +266,40 @@ def main() -> int:
     print("  SyncBranch branch value 3 stores selector value 2 at context+0x790.")
     print("  IMPORTANT: internal ID 0xA6 is not mapped to a sensor geometry or 1080p59.94 movie mode.")
 
+
+
+    print("imx284_readout_profile_resources:")
+    profile_sites = (
+        (0x63D2A758, bytes.fromhex("10 b5 04 46 21 b9 00 68 03 68 9b 6c 98 47 10 bd"), "IMX284 readout dispatcher"),
+        (0x637AC228, bytes.fromhex("2d e9 f8 43 06 46 30 4c"), "IMX284 profile consumer A"),
+        (0x637AC314, bytes.fromhex("2d e9 f0 41 04 46 d0 f8 84 02"), "IMX284 profile consumer B"),
+    )
+    for va, signature, label in profile_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    profile_arrays = (
+        (0x645BC738, (0x646187DE, 0x646187DE, 0x646186FA, 0x64618642), "array A"),
+        (0x645BC804, (0x6449ACE8, 0x6461879A, 0x646188B2, 0x6461879E), "array B"),
+    )
+    for va, expected_words, label in profile_arrays:
+        actual_words = tuple(u32(blob, va_to_offset(va + index * 4)) for index in range(4))
+        if actual_words != expected_words:
+            raise ValueError(
+                f"IMX284 {label} anchor mismatch at {va:#010x}: "
+                f"expected {[hex(x) for x in expected_words]}, "
+                f"got {[hex(x) for x in actual_words]}"
+            )
+        print(f"  {label} at {va:#010x}: {[hex(x) for x in actual_words]} PASS")
+
+    pool_va = 0x6461861E
+    pool_prefix = bytes.fromhex("1a 00 00 00 2e 00 0a 00 11 00 18 00 76 09 04 00")
+    check_exact(blob, va_to_offset(pool_va), pool_prefix, "IMX284 packed register-pool prefix")
+    print(f"  packed_register_pool={pool_va:#010x} prefix={pool_prefix.hex()} PASS")
+    print("  dispatcher uses vtable +0x48 for arg zero and +0x44 for nonzero; +0x44 updates mode/profile state.")
+    print("  profile consumers call provider object at controller+0x284 vtable+0x14 with profile byte +0x128.")
+    print("  profile array anchors are verified, but internal mode ID 0xA6 is NOT mapped to an entry or sensor geometry.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
