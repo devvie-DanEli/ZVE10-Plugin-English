@@ -116,3 +116,8 @@ This is strong evidence that the stock native provider/receiver profile set does
 ## Native Mwrap path adds evidence for key 0x05
 
 A separate native Mwrap test explicitly constructs movie-output configuration for sensor key 0x05 (drive 0x17), as well as keys 0x07/0x0F and slower 6K-class keys 0x1F/0xB5. Key 0x05 uses Mwrap +0x64 setting 0x2C and resolves to 1996×1122 at the native 59.94-fps timing calculation. This makes it a stronger candidate for the stock HD59.94 path, but the test selected the key as an input and does not identify the physical camera menu choice. The test's +0x44/+0x54 fields are transfer counters, not recovered frame addresses; no pixels or real cadence were measured. The exact target Mwrap routines and script table anchors are now checked by the read-only validator.
+
+
+## AlphaPrism source comparison
+
+The upstream Cine422 source treats 6K-to-1080p as a camera-specific pipeline mode. A6400 and A7C have their own SSYC/APL0/IMOLA bypass sites; A6100 and A7RM4A explicitly disable the 1080p bypass mode, while A7M3 uses a different uncompressed 1080p path. This reinforces why the ZV-E10 needs its own confirmed sensor/receiver/SSYC/IMOLA path rather than transplanted offsets or encoder-table similarity. See the [upstream implementation](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c) and the new comparison in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md).
