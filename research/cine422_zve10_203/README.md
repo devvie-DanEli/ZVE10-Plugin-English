@@ -82,3 +82,8 @@ The earlier av-cam.bin prerequisite is therefore satisfied for the static Cine42
 The IMX284 capture-side selector and native sensor-controller setter are now statically mapped. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md). In particular, selector value 2 produces internal mode ID 0xA6, and the ImageParamCapture sync branch can set the corresponding selector field to 2. The meaning of that selector in terms of user-facing recording mode, sensor readout dimensions, and register profile is still unresolved. This must not be described as proof that Cine422 can use a 6K readout at 1080p59.94.
 
 A read-only validator now checks the relevant function signatures and IMX284 vtable entries against the pinned firmware. This adds target-identity protection; it is not an instruction emulator or a proof of runtime recording behavior.
+
+
+## IMX284 register-profile resources
+
+The follow-up trace now maps the readout-dispatch helper, profile-byte consumers, and target-side register-profile resources at 0x645BC738 / 0x645BC804 plus the packed register pool at 0x6461861E. The Mode-1 array's known live-view use is documented separately from the unresolved ID-0xA6 path. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md) and the additional section in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). The validator checks the new target signatures and table anchors. The connection from internal mode ID to profile byte and actual readout geometry is still open.
