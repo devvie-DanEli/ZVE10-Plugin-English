@@ -354,6 +354,26 @@ The provider timing calculation identifies six accepted keys at 59.940 fps. The 
 
 All six use the nonsplit receiver path. None returns a 6000-pixel-wide geometry, and none succeeds through the split profile request in this test. Key 0x05 is additionally included in the separate native movie-parameter query: that query returns compress_type=0 and VDNum=1 for key 0x05. This makes it an especially relevant movie-path candidate, but the result does not label it as the user-facing 1920×1080 59.94p menu setting.
 
+### Native Mwrap movie-output configuration cross-check
+
+The same upstream ZV-E10 research also executes the original movie Mwrap constructor (0x637A2608), header-application routine (0x63D24FC8), script executor (0x637A6C24), and report getters. It covers five explicit sensor/drive-mode test cases, with two counter sentinels each; only logging is mocked. The script tests show that key 0x05 is accepted by a native movie-output configuration path, although they do not identify which user-facing recording menu option selected it on a physical camera.
+
+| Sensor key | Drive mode | Mwrap script table | Extent field | Pitch field | +0x64 setting | +0x68 | +0x6C | +0x70 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0x05 | 0x17 | 0x63E72740 | 0x909C8 | 0x1FC | 0x2C | 0x7F0 | 0 | 1 |
+| 0x07 | 0x18 | 0x63E72740 | 0x909C8 | 0x1FC | 0x2C | 0x7F0 | 0 | 1 |
+| 0x0F | 0x1C | 0x63E71264 | 0x11AC50 | 0x5F8 | 0x2C | 0x17E0 | 0 | 1 |
+| 0x1F | 0x04 | native script from owner+0x38 | 0x27F060 | 0x2F8 | 0x31 | 0x17C0 | 1 | 0 |
+| 0xB5 | 0x94 | native script from owner+0x38 | 0x20CBA0 | 0x2F8 | 0x31 | 0x17C0 | 1 | 0 |
+
+For the 0x05 / 0x07 pair, the native script is 0x63E72740. For 0x0F it is 0x63E71264. The 0x2C setting is the same Mwrap setting associated in the source analysis with the 12-bit imager configuration; the slower split-profile 0x1F / 0xB5 cases use 0x31. These values are Mwrap/transfer configuration fields, not direct proof of ADC precision or decoded pixel packing.
+
+The Mwrap test expressly treats +0x44/+0x54 as transfer counters (tcnt), not frame addresses. Counter values are supplied as sentinels. No DDR pixel buffer, frame content or physical cadence is recovered. This is evidence of a native movie-output configuration path, not a verified movie capture.
+
+Reference:
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_movie_mwrap_scripts.py
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/REPORT.md
+
 ### Where the high-resolution profiles appear
 
 The same test resolves the larger active rectangles on other, slower keys:
