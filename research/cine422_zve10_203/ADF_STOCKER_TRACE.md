@@ -63,12 +63,14 @@ In StockEntry, the code constructs a 0x84-byte temporary record at sp+0xC4, comb
 
 The separate ImageSizeInfo serializer at 0x6374AE88 reads a mode-indexed source structure with a 0x40-byte stride and takes the compression byte from another 12-byte-stride geometry table. The parent producer obtains a property keyed 0x11 through 0x63CE259A and invokes that serializer for indices 1 and 2.
 
-Two other target-side property builders were located:
+Two other target-side 0x120-byte property builders were located, but their function identity now shows that they are separate VDF input-command paths:
 
-- At 0x63729328, code installs property key 0x11 with a 0x120-byte payload from a stack buffer at sp+8. The buffer is populated by methods called through a large virtual interface at offsets +0xB80, +0xB88, and +0xB90.
-- At 0x63730590, another path copies/updates a 0x120-byte payload and installs it under the same key 0x11.
+- The builder at 0x63729328 is inside VDF::VdfInputCmdSetHdTrimming::PinSendMyself (caller at 0x6372939A). It installs property key 0x11 with a 0x120-byte payload from sp+8, populated through virtual methods at offsets +0xB80, +0xB88, and +0xB90 on the supplied input object.
+- The builder at 0x63730590 is inside VDF::VdfInputCmdUpdateYuvPin::UpdateYuvQfhdThroughResize (entry at 0x6373049A). It copies/updates another 0x120-byte payload and installs it under key 0x11.
 
-A 0x120-byte payload is consistent with the serializer indexing three 0x40-byte mode records, but the vtable owner and field provenance are not yet resolved. The ten-entry 0x84-byte stocker ring must not be assumed to be the same object as the 0x120-byte property payload: they have different record sizes and access paths.
+These are useful evidence that the VDF input command layer uses a 0x120-byte key-0x11 property, but they are **not proven to be the source map** consumed by the out_pin0_send serializer at 0x6374AE88. Matching property key and payload size are insufficient to establish object identity or a link to the movie-recording path. The three virtual getters' owner/type and their relationship to the producer remain unresolved.
+
+The ten-entry 0x84-byte stocker ring must not be assumed to be the same object as either VDF input-command payload: they have different record sizes and access paths.
 
 ## 5. What this does and does not solve
 
