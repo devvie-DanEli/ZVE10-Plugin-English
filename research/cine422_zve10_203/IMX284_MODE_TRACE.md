@@ -144,7 +144,81 @@ No evidence connects selector-derived descriptor code 0xA6 to:
 
 The separate 60000/1001 timing observed in DFE/LiveView material must not be treated as proof of movie-recording sensor timing.
 
-## 7. Relationship to the AVC encoder table
+## 7. Native provider construction and timing cross-check
+
+A separate ZV-E10 reverse-engineering reference executes the original firmware's concrete IMX284 constructor and provider initializer in an offline ARM/Unicorn harness. This provides stronger evidence about the per-key records than reading the static ROM templates alone.
+
+The harness sequence is:
+1. Run concrete driver constructor 0x637ABBE4.
+2. Confirm provider object at driver +0x284 (the provider subobject is constructed at driver +0x3C4), with vtable 0x64588FB0, count 0x17, and key list 0x63E784E8.
+3. Call native provider initializer 0x63D2B564 with InitParam at driver +0x134. The upstream report explicitly corrects an earlier fixture mistake: driver +0x28C is a different record and is not the valid initializer input.
+4. The provider initializer iterates 23 entries through 0x63D2B532 and per-entry constructor 0x637AE700. Native getters return the 0x30-byte header, 0x78-byte timing record, and 0x38-byte geometry record for each key.
+
+The provider object words recorded by the upstream harness include these important fields:
+
+| Provider offset | Value | Observed use |
+|---:|---:|---|
+| +0x00 | 0x64588FB0 | Provider vtable |
+| +0x04 | 23 | Entry count |
+| +0x08 | 0x63E784E8 | 23-key request/sensor-mode list |
+| +0x10 | 0x6426B804 | Writable 0x30-byte header records |
+| +0x14 | 0x6426BC54 | Writable 0x78-byte timing records |
+| +0x18 | 0x6426C71C | Writable 0x38-byte geometry records |
+| +0x24 | 0x63EB3D4C | Common clock record (divisor value 72 at +2) |
+| +0x30 | 0x63E77968 | ROM source table used during per-entry construction |
+| +0x34 | 0x63E77E14 | Separate ROM source table used during per-entry construction |
+| +0x38 | 0x63E78880 | 23-entry native H-period source, 0x18-byte stride |
+
+This offset table is cross-checked against the provider words in the upstream native execution log. In particular, 0x63E77E14 is provider +0x34, not +0x30. The provider has additional source fields at +0x1C/+0x20/+0x28/+0x2C/+0x3C and derived fields at +0x40/+0x44/+0x48; their semantics are not needed to read the timing summary below and should not be guessed from the pointer values alone.
+
+### Native timing results for the 23 accepted keys
+
+The upstream verifier calls the native fractional-H helper 0x63D2B4BA, combines its result with native V and the header's VDNum, and derives a frame period. Time units are interpreted as microseconds; that interpretation is cross-checked against standard NTSC/PAL-like rates, but no physical frame cadence was measured.
+
+| Key | Drive mode | Native packet bits | H | V | VDNum | Derived rate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0x0B | 0x16 | 14 | 1260 | 4148 | 1 | 13.776 fps |
+| 0x37 | 0x2B | 14 | 1260 | 4148 | 1 | 13.776 fps |
+| 0x68 | 0x58 | 8 | 831 | 4148 | 1 | 20.888 fps |
+| 0x4E | 0x47 | 8 | 831 | 4148 | 1 | 20.888 fps |
+| 0x01 | 0x15 | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x12 | 0x1B | 12 | 619 | 970 | 1 | 119.880 fps |
+| 0x08 | 0x3F | 12 | 546 | 550 | 1 | 239.760 fps |
+| 0x66 | 0x56 | 12 | 546 | 550 | 1 | 239.760 fps |
+| 0x0A | 0x1A | 12 | 546 | 550 | 1 | 239.760 fps |
+| 0x03 | 0x1E | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x44 | 0x38 | 12 | 619 | 1940 | 1 | 59.940 fps |
+| 0x05 | 0x17 | 12 | 840 | 1430 | 1 | 59.940 fps |
+| 0x07 | 0x18 | 12 | 858 | 1750 | 1 | 47.952 fps |
+| 0x46 | 0x3A | 12 | 546 | 1100 | 1 | 119.880 fps |
+| 0x0F | 0x1C | 12 | 1232 | 975 | 1 | 59.940 fps |
+| 0x13 | 0x00 | 8 | 840 | 1430 | 2 | 29.970 fps |
+| 0x1F | 0x04 | 8 | 862 | 1740 | 2 | 23.976 fps |
+| 0x89 | 0x68 | 8 | 827 | 1740 | 2 | 25.000 fps |
+| 0x2F | 0x1D | 14 | 1260 | 4835 | 1 | 11.819 fps |
+| 0xB2 | 0x91 | 12 | 938 | 1280 | 1 | 59.940 fps |
+| 0xB3 | 0x92 | 12 | 1173 | 1280 | 1 | 47.952 fps |
+| 0xB4 | 0x93 | 8 | 840 | 1430 | 2 | 29.970 fps |
+| 0xB5 | 0x94 | 8 | 1050 | 1430 | 2 | 23.976 fps |
+
+“Native packet bits” is the output of the separate MIPI packet-type decoder in the reference analysis. It must not be renamed sensor ADC precision or bit depth without further evidence. H/V and the derived timing are per-key values; identical frame rate does not mean the entries use identical sensor configuration.
+
+### What this establishes for the 1080p59.94 question
+
+There are several accepted provider keys whose native timing calculation is 59.940 fps: 0x01, 0x03, 0x44, 0x05, 0x0F and 0xB2. This is a meaningful candidate set, but the native provider test does not say which key is selected by the stock ZV-E10 1920x1080 59.94p movie setting. It also does not establish the active image dimensions, whether the readout is full width, or whether the output is oversampled.
+
+The same upstream sensor-mode normalization/resource test examines input IDs 1..0xDA. For code 0xA6, the value remains 0xA6 after normalization, converts to drive mode 0x80, and the default resource lookup returns zero. A non-null family lookup can be a fallback and is not a supported-mode test. This is independent corroboration that 0xA6 does not resolve to a default sensor/DFE resource in that path. It does not rule out runtime overrides or a different caller path.
+
+The native provider test is static ARM execution with logger and atexit boundaries intercepted and memcpy/memset implemented by the harness. It performs no sensor transfers and measures no physical cadence. The upstream result artifacts are useful cross-checks, but I have not independently re-run that harness against the pinned SHA-256 image in this isolated Cine422 branch. The local branch validator still checks the exact uploaded image's 23-key table and IMX284 code/data anchors.
+
+References:
+- Provider verifier: https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_imager_provider.py
+- Provider results: https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/imager-provider-results.json
+- Provider log: https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/imager-provider-log.txt
+- Sensor-mode/resource verifier: https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/verify_sensor_mode_map.py
+- Sensor-mode results: https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/firmware/zve10-session-2026-11/movie-bayer-audit/sensor-mode-results.json
+
+## 8. Relationship to the AVC encoder table
 
 The independent HD encoder table contains row 10 for 1920x1080 59.94p. That confirms the presence of a native HD59.94 encoder parameter record. It does not tell us which IMX284 internal mode feeds the row, what sensor dimensions are read, or whether a full-sensor oversampled input is available at that frame rate.
 
@@ -155,7 +229,7 @@ Keep these two layers separate:
 
 A matching nominal frame rate at the encoder does not establish an upstream 6K sensor mode.
 
-## 8. Current findings and next offline gates
+## 9. Current findings and next offline gates
 
 Established:
 - The exact target contains the IMX284 native mode controller and the capture-side selector.
