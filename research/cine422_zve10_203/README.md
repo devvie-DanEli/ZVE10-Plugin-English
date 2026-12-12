@@ -87,3 +87,8 @@ A read-only validator now checks the relevant function signatures and IMX284 vta
 ## IMX284 register-profile resources
 
 The follow-up trace now maps the readout-dispatch helper, profile-byte consumers, and target-side register-profile resources at 0x645BC738 / 0x645BC804 plus the packed register pool at 0x6461861E. The Mode-1 array's known live-view use is documented separately from the unresolved ID-0xA6 path. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md) and the additional section in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). The validator checks the new target signatures and table anchors. The connection from accepted request keys to provider profile records and actual readout geometry is still open; selector code 0xA6 is not an accepted key in the observed call path.
+
+
+## IMX284 native provider timing cross-check
+
+An upstream ZV-E10 offline ARM/Unicorn verifier executes the original IMX284 provider construction and returns timing records for all 23 accepted keys. Multiple keys calculate to 59.940 fps, including 0x01, 0x03, 0x44, 0x05, 0x0F and 0xB2, but the reference explicitly does not measure physical cadence or identify which key is used by stock 1080p59.94 movie recording. Its separate sensor-mode/resource check maps selector code 0xA6 to drive mode 0x80 with no default resource. See the cross-reference and limitations in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md). These upstream results have not yet been independently re-run against this branch's pinned SHA-256 image.
