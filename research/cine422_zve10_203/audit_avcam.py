@@ -424,13 +424,13 @@ def main() -> int:
         (0x6394FA78, bytes.fromhex("01 48 78 44 70 47"), "global capture-parameter base accessor"),
         (0x638D8F16, bytes.fromhex("76 f0 af fd"), "setup caller obtains parameter-object base"),
         (0x638D8F6E, bytes.fromhex("07 f1 74 00 29 46"), "caller prepares destination context+0x6474 and source object"),
-        (0x638D8F74, bytes.fromhex("f0 9b f1 d0"), "caller invokes packed-record copy helper"),
+        (0x638D8F74, bytes.fromhex("9b f0 d0 f1"), "caller invokes packed-record copy helper"),
         (0x63D74318, bytes.fromhex("cb 6d 1a 68 02 60 9a 68 42 60"), "copy helper loads source object+0x5c and copies leading words"),
-        (0x6390B31C, bytes.fromhex("6f 5a 2a c2 d1 2b f8 93 30 88"), "key selector reads context+0x6474 and +0x6488"),
-        (0x6390C946, bytes.fromhex("f5 04 42 c8 6f 53 2b c2 d1 0f f8 92 20 88"), "post-initializer observes context+0x6474/+0x6488"),
-        (0x6390CA34, bytes.fromhex("f5 04 43 c8 6f 5a 2a c2 d1 10 f8 93 30 88"), "alternate post-initializer observes context+0x6474/+0x6488"),
-        (0x63911E3A, bytes.fromhex("f5 04 43 c8 6f 5b 3b c2 2b 02 d8 d8"), "another reader checks context+0x6474"),
-        (0x63E2023A, bytes.fromhex("f5 04 43 c8 93 f8 88 20 01 92 3a 46 f8 93 30 89"), "logger passes context bytes+0x6488/+0x6489"),
+        (0x6390B31C, bytes.fromhex("5a 6f c2 2a 2b d1 93 f8 88 30"), "key selector reads context+0x6474 and +0x6488"),
+        (0x6390C946, bytes.fromhex("04 f5 c8 42 53 6f c2 2b 0f d1 92 f8 88 20"), "post-initializer observes context+0x6474/+0x6488"),
+        (0x6390CA34, bytes.fromhex("04 f5 c8 43 5a 6f c2 2a 10 d1 93 f8 88 30"), "alternate post-initializer observes context+0x6474/+0x6488"),
+        (0x63911E3A, bytes.fromhex("04 f5 c8 43 5b 6f c2 3b 02 2b d8 d8"), "another reader checks context+0x6474"),
+        (0x63E2023A, bytes.fromhex("04 f5 c8 43 93 f8 88 20 01 92 3a 46 93 f8 89 30"), "logger passes context bytes+0x6488/+0x6489"),
     )
     for va, signature, label in record_copy_sites:
         check_exact(blob, va_to_offset(va), signature, label)
@@ -453,6 +453,40 @@ def main() -> int:
     print(f"  global_parameter_object={global_base_va:#010x} source_pointer_slot={source_ptr_slot_va:#010x} static_value=0")
     print("  copy helper maps source_record+0x00 -> context+0x6474, source_record+0x5e -> context+0x6488, source_record+0x5f -> context+0x6489.")
     print("  The pointed-to source record and its runtime initializer are unresolved in av-cam.bin.")
+
+
+
+    print("imx284_receiver_profile_geometry:")
+    receiver_sites = (
+        (0x6377F690, bytes.fromhex("03 68 1f 2b 00 f0 8f 80 20 d8 08 2b 61 d0 0e d8"), "CamCore receiver profile lookup"),
+        (0x637714D0, bytes.fromhex("2d e9 f0 41 98 b0 05 46 0c 46 14 a8 98 46 17 46 1e 9e"), "native GetArcFrame"),
+        (0x63D06F98, bytes.fromhex("f0 b5 8c 68 16 68 95 68 84 60 75 1b 1e 19 ad 19 05 60"), "native split-frame rectangle merge"),
+        (0x63D07026, bytes.fromhex("70 b5 05 46 0c 46 ff f7 eb ff 28 1d 04 f1 08 01 ff f7 eb ff"), "native rectangle expansion"),
+    )
+    for va, signature, label in receiver_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    profile_hashes = (
+        (0x63E691D0, "54c54b4cb60f2f2ffe3371ad30424a49e10d2f88c05c29b4a6ff3437f59bfe11", "key 0x01 profile"),
+        (0x63E66290, "e02480d0a27df5d46b6493cadd174a37026107f5be1e4d50b418735a49146bdb", "key 0x03 profile"),
+        (0x63E66D10, "c92f0bf872433db9b55bbc240ed4c1ceb9efc72e57e8c4e8e75cd6fd64e50134", "key 0x44 profile"),
+        (0x63E67CD0, "d7f94869609c3519606cd47d8f4806897077b88fe6c59ad7c0a0bc3477480f55", "key 0x05/0xB2 profile"),
+        (0x63E6AC10, "091e70c3121c178d6d4d0670f2f6aed2c662c5ee2a3cd2b2196491226eebe1a6", "key 0x0F profile"),
+        (0x63E67790, "9927c4a31b767cc02ab5bb61ec14121ba309c77c2937547c4dfa4094102db2ac", "key 0x1F split profile A"),
+        (0x63E68750, "1a54686b932414c355a16749d4dcb2beee234c9ffaf1a172941b51d9c7340025", "key 0x1F split profile B"),
+        (0x63E6A6D0, "0d66bb6716bb7d6170dd5b95b44fb23e234f4e7a93858a7163f3a3548a7d802f", "key 0xB5 split profile A"),
+        (0x63E65810, "d69fcb8ed977540b104ebe0a5923ef83228bbfdab11d4ab6a19a9931130ac10e", "key 0xB5 split profile B"),
+    )
+    for va, expected_sha, label in profile_hashes:
+        actual_sha = hashlib.sha256(blob[va_to_offset(va):va_to_offset(va)+0x100]).hexdigest()
+        if actual_sha != expected_sha:
+            raise ValueError(
+                f"{label} mismatch at {va:#010x}: expected {expected_sha}, got {actual_sha}"
+            )
+        print(f"  {label}: {va:#010x} sha256={actual_sha} PASS")
+    print("  The 59.94-fps provider keys resolve through nonsplit receiver geometry; 6K-class split geometry is present only in slower profile keys.")
+    print("  Geometry results are static native-emulation outputs; this validator checks their firmware code/data anchors, not the harness output or physical cadence.")
 
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
