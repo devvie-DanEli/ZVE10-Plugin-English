@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Read-only static audit of Sony ZV-E10 FW 2.03 av-cam.bin for Cine422 research.
+
+This is a research validator only. It does not patch, write, deploy, or contact a camera.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import struct
+import sys
+from pathlib import Path
+
+EXPECTED_SIZE = 17_289_388
+EXPECTED_SHA256 = "bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa"
+ORIL_DATA_VA = 0x64560700
+ORIL_DATA_SIZE = 0x000D7A20
+PA_FILE_BASE = 0x035C6000
+VA_FILE_BASE = 0x635C6000
+
+ROW_BASE_PA = 0x03E8A620
+ROW_STRIDE = 0x64
+CH4_BASE_PA = ROW_BASE_PA + 0x49A0
+CHHD_BASE_PA = ROW_BASE_PA + 0x4B30
+CH_STRIDE = 0x28
+
+APL0_STOCK = bytes.fromhex("01 3b 04 2b 1a d8 e6 4b")
+APL0_CANDIDATE_PATCH = bytes.fromhex("00 2b 1b d0 01 23 17 e0")
+CHROMA_STOCK = bytes.fromhex("00 23 e3 61")
+INPUT_WIDTH_STOCK = bytes.fromhex(
+    "84 f8 20 60 84 f8 21 60 e3 61 02 23 84 f8 22 60 "
+    "84 f8 23 30 d5 f8 b0 77 00 2f"
+)
+INPUT_WIDTH_CANDIDATE_PATCH = bytes.fromhex(
+    "26 62 d5 f8 b0 77 00 2f 08 bf 5b 00 e3 61 02 23 "
+    "84 f8 23 30 00 2f 00 bf 00 bf"
+)
+
+
+def pa_to_offset(pa: int) -> int:
+    return pa - PA_FILE_BASE
+
+
+def va_to_offset(va: int) -> int:
+    return va - VA_FILE_BASE
+
+
+def all_offsets(blob: bytes, needle: bytes) -> list[int]:
+    out: list[int] = []
+    start = 0
+    while True:
+        pos = blob.find(needle, start)
+        if pos < 0:
+            return out
+        out.append(pos)
+        start = pos + 1
+
+
+def u32(blob: bytes, off: int) -> int:
+    if off < 0 or off + 4 > len(blob):
+        raise ValueError(f"u32 read out of bounds at {off:#x}")
+    return struct.unpack_from("<I", blob, off)[0]
+
+
+def check_exact(blob: bytes, off: int, expected: bytes, label: str) -> None:
+    actual = blob[off : off + len(expected)]
+    if actual != expected:
+        raise ValueError(
+            f"{label} mismatch at file offset {off:#x}: "
+            f"expected {expected.hex()}, got {actual.hex()}"
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("av_cam", type=Path, help="path to the extracted av-cam.bin")
+    args = parser.parse_args()
+
+    blob = args.av_cam.read_bytes()
+    digest = hashlib.sha256(blob).hexdigest()
+    print(f"file_size={len(blob)}")
+    print(f"sha256={digest}")
+    if len(blob) != EXPECTED_SIZE or digest != EXPECTED_SHA256:
+        print("REFUSED: this is not the pinned ZV-E10 FW 2.03 image.", file=sys.stderr)
+        return 2
+
+    if blob[4:8] != b"ORIL" or u32(blob, 8) != 4:
+        raise ValueError("unexpected ORIL magic/version")
+    data_va = u32(blob, 0xB8)
+    data_size = u32(blob, 0xBC)
+    print(f"oril_magic={blob[4:8].decode('ascii')}")
+    print(f"oril_version={u32(blob, 8)}")
+    print(f"oril_data_va={data_va:#010x}")
+    print(f"oril_data_size={data_size:#010x}")
+    if (data_va, data_size) != (ORIL_DATA_VA, ORIL_DATA_SIZE):
+        raise ValueError("ORIL data segment differs from the pinned target")
+
+    row_off = pa_to_offset(ROW_BASE_PA)
+    print(f"encoder_row_base_pa={ROW_BASE_PA:#010x}")
+    print(f"encoder_row_base_va={VA_FILE_BASE + row_off:#010x}")
+    print("hd_rows:")
+    for row in range(10, 15):
+        off = row_off + row * ROW_STRIDE
+        typ = u32(blob, off)
+        size = u32(blob, off + 4)
+        frame = u32(blob, off + 0x0C)
+        quality = u32(blob, off + 0x14)
+        mn = u32(blob, off + 0x1C)
+        idr = u32(blob, off + 0x20)
+        profile = u32(blob, off + 0x24)
+        if size != 0x04380780:
+            raise ValueError(f"HD row {row} is not 1920x1080: {size:#x}")
+        print(
+            f"  row={row} type={typ} raster=1920x1080 frame={frame} "
+            f"quality={quality} mn={mn:#010x} idr={idr:#010x} "
+            f"profile={profile:#010x}"
+        )
+
+    print("create_ch_table_candidates:")
+    for label, pa, nrows in (("4k", CH4_BASE_PA, 6), ("hd", CHHD_BASE_PA, 5)):
+        off = pa_to_offset(pa)
+        print(f"  {label}_base_pa={pa:#010x} file_offset={off:#x}")
+        for index in range(nrows):
+            entry = off + index * CH_STRIDE
+            if blob[entry : entry + 6] != bytes.fromhex("00 01 01 03 05 07"):
+                raise ValueError(f"{label} create_ch candidate row {index} signature mismatch")
+        print(f"  {label}_rows={nrows} stride={CH_STRIDE:#x} signature=PASS")
+
+    chroma_va = 0x6368C976
+    chroma_off = va_to_offset(chroma_va)
+    check_exact(blob, chroma_off, CHROMA_STOCK, "IMOLA chroma candidate")
+    print(
+        f"imola_input_image_chroma_candidate_va={chroma_va:#010x} "
+        f"pa={chroma_va - 0x60000000:#010x} "
+        f"stock={CHROMA_STOCK.hex()} candidate={bytes.fromhex('01 23').hex()}"
+    )
+    print("  context: same function-relative +0x52 field-write site as the A7M3 reference")
+
+    width_pa = 0x039FA568
+    width_off = pa_to_offset(width_pa)
+    check_exact(blob, width_off, INPUT_WIDTH_STOCK, "IMOLA InputBufferWidth candidate")
+    width_hits = all_offsets(blob, INPUT_WIDTH_STOCK)
+    print(
+        f"imola_inputbufferwidth_candidate_pa={width_pa:#010x} "
+        f"va={width_pa + 0x60000000:#010x} "
+        f"stock_signature_hits={len(width_hits)} "
+        f"candidate_patch={INPUT_WIDTH_CANDIDATE_PATCH.hex()}"
+    )
+    if width_hits != [width_off]:
+        raise ValueError("InputBufferWidth stock signature is not unique")
+
+    apl_pa = 0x039253AC
+    apl_off = pa_to_offset(apl_pa)
+    check_exact(blob, apl_off, APL0_STOCK, "APL0 bypass candidate")
+    apl_hits = all_offsets(blob, APL0_STOCK)
+    print(
+        f"apl0_bypass_candidate_pa={apl_pa:#010x} "
+        f"va={apl_pa + 0x60000000:#010x} "
+        f"stock_signature_hits={len(apl_hits)} "
+        f"candidate_patch={APL0_CANDIDATE_PATCH.hex()}"
+    )
+    if apl_hits != [apl_off]:
+        raise ValueError("APL0 stock signature is not unique")
+
+    print("LIMITS:")
+    print("  SSYC runtime state words/paired flags are not identified by this static audit.")
+    print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
+    print("  Candidate patch bytes are not a deployable patch or a claim of a working port.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
