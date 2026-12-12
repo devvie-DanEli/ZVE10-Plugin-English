@@ -352,3 +352,27 @@ This elevates 0x01 from a timing-only candidate to a real capture-context select
 
 The next offline gate is to identify the context-field writers/owners and recover the separate global-state-to-key table from a legitimate static source. Then the final accepted key can be tied to the AVC HD59.94 row and its geometry record.
 
+
+
+
+## 13. Provenance of capture-context +0x6474 and +0x6488
+
+The writer for these fields is now statically identified. Capture setup routine 0x638D8EC4:
+- calls 0x6394FA78 at 0x638D8F16, which returns global object address 0x643D85EC (PC-relative literal at 0x6394FA80 is 0x00A88B6E);
+- retains that object pointer in r5;
+- at 0x638D8F6E forms destination r0 = context +0x6474 and passes r1 = r5;
+- calls 0x63D74318 at 0x638D8F74.
+
+The helper 0x63D74318 loads source_record = *(pointer *)(r1 +0x5C) and copies a packed parameter block into the output destination. The specific field mapping is:
+- output +0x00 (capture context +0x6474) <- source_record +0x00, 32-bit;
+- output +0x14 (capture context +0x6488) <- source_record +0x5E, byte;
+- output +0x15 (capture context +0x6489) <- source_record +0x5F, byte.
+
+The surrounding helper also copies source fields at +0x08/+0x10/+0x54/+0x58/+0x64/+0xBC/+0xC0/+0xC4/+0xC8/+0xCC..+0xD1/+0xB1..+0xB7 to other offsets in the capture-context subrecord. Thus, +0x6474/+0x6488 are part of a structured copied record, not isolated immediate assignments.
+
+The global object returned by 0x6394FA78 resolves to VA 0x643D85EC. Its +0x5C pointer slot at VA 0x643D8648 contains zero in the supplied av-cam.bin bytes. The pointed-to parameter record is consequently not present/resolved in this static image. No live RAM read was performed. Other callers use the same 0x6394FA78 base accessor for different fields, but the current trace has not identified the code that initializes this particular +0x5C pointer slot.
+
+The later key recalculator 0x6390B29C requires the copied word at context +0x6474 to equal 0xC2 and byte +0x6488 to equal 3 before selecting key 0x01. A separate observer at 0x6390C760 reads the same pair, and 0x63911E3A also tests the word at +0x6474. The logger/helper at 0x63E2023A passes bytes +0x6488 and +0x6489 as separate arguments to 0x63B95474.
+
+This maps field provenance but not semantics. Until the +0x5C pointer and source-record values can be resolved from a legitimate static artifact, we cannot say that the C2/3 combination denotes stock HD59.94 or any particular movie UI selection.
+
