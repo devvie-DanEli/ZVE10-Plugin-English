@@ -66,3 +66,19 @@ The ZV-E10 IMOLA input_image_chroma setter is now high-confidence mapped at PA 0
 The actual target call path is documented in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). In brief, 0x6368E848 builds the IMOLA open parameters, calls 0x6368C924 with an output record at request +0x3c, and later passes that same request base to the diagnostic at 0x6368CFFC. The helper's store at 0x6368C978 therefore writes request +0x58, which the diagnostic identifies as input_image_chroma. The instruction at 0x6368C976 currently sets zero. This is a real target-specific chroma setter, not merely a matching offset signature.
 
 The matching IMOLA InputBufferWidth ×2 site remains a candidate pending full function/caller replay. The APL0 site remains an unconfirmed signature candidate. The 0x120-byte VDF key-0x11 input-command properties are not yet linked to the producer's out_pin0_send source property, and the 10-entry ADF YC stocker is a separate source-owner lead rather than a proven SSYC patch target.
+
+
+## Exact target inputs: current state
+
+The exact ZV-E10 2.03 av-cam.bin has now been supplied and pinned:
+- Size: 17,289,388 bytes.
+- SHA-256: bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa.
+- ORIL version 4; data VA 0x64560700; data size 0x000D7A20.
+
+The earlier av-cam.bin prerequisite is therefore satisfied for the static Cine422 audit. The three DCV movie-table files remain outstanding if DCV Soft is to be included; they are not required to continue the AVC/IMOLA/sensor-path mapping.
+
+## IMX284 sensor-mode dispatch follow-up
+
+The IMX284 capture-side selector and native sensor-controller setter are now statically mapped. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md). In particular, selector value 2 produces internal mode ID 0xA6, and the ImageParamCapture sync branch can set the corresponding selector field to 2. The meaning of that selector in terms of user-facing recording mode, sensor readout dimensions, and register profile is still unresolved. This must not be described as proof that Cine422 can use a 6K readout at 1080p59.94.
+
+A read-only validator now checks the relevant function signatures and IMX284 vtable entries against the pinned firmware. This adds target-identity protection; it is not an instruction emulator or a proof of runtime recording behavior.
