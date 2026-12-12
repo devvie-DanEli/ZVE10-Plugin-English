@@ -73,9 +73,44 @@ One branch, where the value is 3, selects constant 2 and stores it at context +0
 
 This proves one producer of selector value 2. It does not establish what Sony ImageRecordSetting value 3 means, whether that branch is used for a specific movie-recording setting, or whether it is the path used for stock HD60 recording. The producer(s) of +0x314 and the full recording-setting call chain remain to be identified.
 
-## 5. Sensor register-profile mapping is still open
+## 5. Readout dispatcher and profile-byte consumers
 
-The controller's internal mode lookup has not yet been resolved to its final sensor register list and geometry. Candidate register/profile table structures have been noted at 0x645BC738 and 0x645BC804, with related data arrays in the 0x64618xxx region. These still require decoding and cross-reference against the IDs produced by the capture-side selector.
+The target's readout dispatcher helper at 0x63D2A758 selects between two IMX284 virtual methods based on its second argument:
+- zero selects controller vtable +0x48 (target function 0x637AB588);
+- nonzero selects controller vtable +0x44 (target function 0x637AD06C).
+
+The function signature at 0x63D2A758 is checked byte-for-byte by the read-only validator.
+
+The +0x44 method at 0x637AD06C advances mode state. The requested internal mode is held at object +0x11C; the prior/current mode fields are maintained at +0x120 and +0x124. The method also copies the profile byte from object +0x128 to +0x129 as part of the transition. That profile byte is therefore a distinct state value from the requested mode ID.
+
+Two further consumers at 0x637AC228 and 0x637AC314 use this profile byte in a follow-on profile-object lookup. They load the object pointer at controller +0x284, call its vtable method +0x14 with the profile byte from controller +0x128, and then use the returned profile object. Their entry signatures are checked by the validator. This establishes a profile-provider object in the path, but does not yet establish which profile byte corresponds to each internal mode ID or which concrete register-array entry is ultimately selected.
+
+## 6. Native IMX284 register-profile arrays and packed pool
+
+The target image contains two mode-pointer array structures:
+- first array at VA 0x645BC738;
+- second array at VA 0x645BC804.
+
+The first four 32-bit values in the target are:
+
+| Array | Entry 0 | Entry 1 | Entry 2 | Entry 3 |
+|---|---:|---:|---:|---:|
+| 0x645BC738 | 0x646187DE | 0x646187DE | 0x646186FA | 0x64618642 |
+| 0x645BC804 | 0x6449ACE8 | 0x6461879A | 0x646188B2 | 0x6461879E |
+
+The first array's values point into the native register-data region. The second array begins with 0x6449ACE8, so its entries must not be assumed to be a uniform list of pointers into the same pool without tracing its consumer and representation.
+
+The related packed register-write pool is identified in the upstream ZV-E10 sensor analysis as (u16 register, u16 value) records spanning VA 0x6461861E through 0x64618916. The first 16 bytes in the target at 0x6461861E are:
+
+1a 00 00 00 2e 00 0a 00 11 00 18 00 76 09 04 00
+
+The mode-pointer array and pool anchors are now checked directly against the pinned ZV-E10 2.03 binary. Their use as IMX284 register resources is also described in the ZV-E10 sensor-pipeline research references listed below.
+
+Additional Mode-1 evidence is available in the upstream ZV-E10 sensor-pipeline work: array 0x645BC738 is used for a frame-synchronous Mode-1 sequence; it references 0x646187DE twice and then 0x646186FA for the third 0x0832 stream-latch write. The separate Mode-1 live-view setup is documented as a 1996x1122 active crop with 2016-pixel stride. That describes the Mode-1 live-view path only; it is not evidence that selector 2 / internal ID 0xA6 uses that same profile or geometry.
+
+### What this does and does not prove
+
+The mode arrays and packed register pool are real target resources. The profile-byte consumers show how the IMX284 controller routes a profile index through a provider object. However, the chain from requested internal mode ID (including 0xA6), through the profile byte at +0x128 and the provider object's +0x14 method, to a specific array entry is not yet mapped end-to-end.
 
 No evidence currently connects internal ID 0xA6 to:
 - 6000-pixel-wide or 6000x4000 sensor readout;
@@ -125,3 +160,11 @@ Next offline work:
 This trace is target-specific to the uploaded ZV-E10 2.03 av-cam.bin. The IMX284 sensor implementation references and sensor DMA notes in the upstream ZV-E10 reverse-engineering research are useful context, but values from other Sony camera models must not be transplanted.
 
 This document is static research only. It does not claim that a Cine422 port is functional, and it is not an installation guide.
+
+
+## References for IMX284 register resources
+
+The following ZV-E10-specific reverse-engineering notes document the mode-pointer arrays, packed register pool, native readout dispatch, and Mode-1 trace. The target bytes and addresses were independently cross-checked against the pinned av-cam.bin for this audit:
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/docs/hardware/SENSOR_DMA.md
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/docs/hardware/SENSOR_PIPELINE.md
+- https://github.com/qn06142/zv-e10-re/blob/dd362bbd514527d1148d330ee7ee811d00dfc469/research/device/zve10_ram_boot/imx284_sensor.h
