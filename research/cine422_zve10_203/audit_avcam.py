@@ -351,6 +351,72 @@ def main() -> int:
     print("  In the 0x638F65FE caller, descriptor word 0 comes from capture context+0x504.")
     print("  +0x2c API resolves that word against the same 23-key table; a miss returns 2.")
 
+
+
+    print("imx284_provider_record_accessors:")
+    accessor_sites = (
+        (0x637AD4C8, bytes.fromhex("43 68 99 42 05 d2 3a b9"), "header accessor; provider+0x10; stride 0x30"),
+        (0x637AD4F0, bytes.fromhex("43 68 99 42 05 d2 3a b9"), "timing accessor; provider+0x14; stride 0x78"),
+        (0x637AD518, bytes.fromhex("43 68 99 42 05 d2 3a b9"), "geometry accessor; provider+0x18; stride 0x38"),
+        (0x637AD540, bytes.fromhex("43 68 99 42 05 d2 3a b9"), "aux accessor; provider+0x1c; stride 0x14"),
+        (0x637AD568, bytes.fromhex("43 68 99 42 04 d2 32 b9"), "aux accessor; provider+0x20; stride 0x08"),
+    )
+    for va, signature, label in accessor_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    provider_vtable = 0x64588FB0
+    provider_vtable_entries = (
+        (0x14, 0x637AD4C9, "header"),
+        (0x18, 0x637AD4F1, "timing"),
+        (0x1C, 0x637AD519, "geometry"),
+        (0x20, 0x637AD541, "aux-14"),
+        (0x24, 0x637AD569, "aux-08"),
+    )
+    for offset, expected_pointer, label in provider_vtable_entries:
+        actual = u32(blob, va_to_offset(provider_vtable + offset))
+        if actual != expected_pointer:
+            raise ValueError(
+                f"IMX284 provider vtable +{offset:#x} {label}: "
+                f"expected {expected_pointer:#010x}, got {actual:#010x}"
+            )
+        print(f"  provider_vtable+{offset:#04x} -> {actual:#010x} {label}=PASS")
+    print("  consumers at 0x637AC228/0x637AC314/0x637AC3B4 call +0x14, which returns header records.")
+
+    print("imx284_capture_mode_key_producers:")
+    capture_sites = (
+        (0x637AB004, bytes.fromhex("02 4b 03 4a 7b 44 98 58"), "controller vtable+0x94 table getter"),
+        (0x637B2B40, bytes.fromhex("f8 b5 07 46 f8 f7 68 f8"), "global-state key-table search"),
+        (0x63D2B92E, bytes.fromhex("38 b5 05 46 7f f6 71 f1"), "global-state-to-key translator"),
+        (0x637B5904, bytes.fromhex("11 4b 7b 44 1b 68 37 2b"), "global-state classifier"),
+        (0x637B5970, bytes.fromhex("10 b5 04 46 13 48 78 44"), "global-state key-map wrapper"),
+        (0x63D8A0A4, bytes.fromhex("00 f5 d0 43 10 b5 04 46"), "capture status gate"),
+        (0x6395B074, bytes.fromhex("1b 28 08 b5 0b 46 2a d0"), "context-key fallback selector"),
+        (0x6390B214, bytes.fromhex("00 f5 d0 43 37 b5 04 46"), "initial context key producer"),
+        (0x6390B29C, bytes.fromhex("66 4b 67 4a 7b 44 70 b5"), "later context key recalculator"),
+        (0x6390C760, bytes.fromhex("00 f5 ce 43 2d e9 f0 47"), "capture context post-initializer"),
+        (0x638FFEAE, bytes.fromhex("0b f0 b1 f9 20 46 29 46"), "parent call to initial key producer"),
+        (0x6390C89E, bytes.fromhex("fe f7 fd fc d4 f8 8c 77"), "later key-recalculation call"),
+        (0x6390B240, bytes.fromhex("01 23 08 e0 01 a8 aa f6"), "global-state==1 selects key 0x01"),
+        (0x6390B36A, bytes.fromhex("01 23 00 e0 0b 23 c4 f8"), "special context branch selects key 0x01"),
+    )
+    for va, signature, label in capture_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    classifier_table = bytes.fromhex(
+        "22 00 77 00 77 00 22 00 99 00 bb 00 99 00 77 00 "
+        "77 00 77 00 99 00 99 00 99 00 99 00 99 00 99 00 "
+        "99 00 99 00 99 00 99 00 77 00 77 00 99 00 99 00 "
+        "22 00 77 00 bb 00 77 00 77 00 22 00 99 00 99 00 "
+        "77 00 77 00 77 00"
+    )
+    check_exact(blob, va_to_offset(0x6390B2C0), classifier_table,
+                "34-entry context+0x208 Thumb jump table")
+    print("  context+0x208 jump table at 0x6390B2C0: 34 entries signature=PASS")
+    print("  key 0x01 has two target code paths, but the semantic recording-setting labels of their context/global fields remain unverified.")
+    print("  The global-state table returned by controller vtable+0x94 uses a pointer slot outside av-cam.bin and is not decoded by this validator.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
