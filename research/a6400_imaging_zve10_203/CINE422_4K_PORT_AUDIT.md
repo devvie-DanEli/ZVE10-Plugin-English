@@ -241,3 +241,42 @@ This is a useful exact-image map of a real YC metadata and allocation-sharing pa
 Keep the immediate milestone at 4K 8-bit 4:2:2. The next high-value trace is to identify the exact producer/request-builder that populates encoder `open_param` fields `+0x50/+0x54/+0x58`, then establish whether its source is the VDF/SDS path above or a separate movie-recording path. Follow the assignments and IPC sender, not just the diagnostic reader at `0x6368CFFC`. In parallel, trace the source allocation and chroma/plane layout far enough to distinguish genuine 4:2:2 input from a 4:2:0 or 8-bit conversion path.
 
 No camera test is requested by this finding. No firmware, RAM, settings, or SD-card changes are authorized or implied.
+
+
+## 12. ZV-E10 codec-format stage and encoder-start path: next trace narrowed
+
+A review of the ZV-E10-specific firmware pipeline notes identifies a more direct movie-codec path than the generic VDF metadata route in §11. The notes are for the same 17,289,388-byte ZV-E10 image family and use file-offset names with runtime base `0x635C6000`. Their provenance caveat is retained: the original Ghidra session was retired and the notes were migrated to retool; these are research leads to re-derive against the pinned image before patching.
+
+### 12.1 Format/chroma configuration stage
+
+- File offset `0x000AD5D8`, runtime VA `0x636735D8`, is identified as the handler associated with the `chromaFormat` anchor at file offset `0x95ACE1`.
+- The existing pipeline analysis describes a switch over format values `0x11..0x38` and writes a set of video-format/chroma configuration registers, including command IDs `0x174`, `0x17A`, `0x180`, `0x18A`, `0x1B4`, `0x1BB`, `0x1C5`, `0x1FC`, `0x208`, and `0x238`.
+- The same notes mention format/resolution parameter values such as `0x2D0`, `0x438`, `0x870`, and `0xF00`. These are not decoded here as pixel formats, and none is asserted to mean 4:2:2.
+
+This is the first named target to inspect for a format selector that may distinguish 4:2:0 from 4:2:2. The string anchor and function label alone do not establish which cases correspond to which chroma layout, nor whether the stage controls the movie-recording mode used by this camera.
+
+### 12.2 Encoder-start chain
+
+The same pipeline notes map the following candidate chain:
+
+- Video encoder state machine: file offset `0x000EE464`, runtime VA `0x636B0464`.
+- Encode execution wrapper: file offset `0x000EC2F8`, runtime VA `0x636D22F8`.
+- Video encode start: file offset `0x006BE8A0`, runtime VA `0x63C848A0`.
+- 272-byte encode-parameter struct construction includes file offsets `0x004FB504` and `0x004FC3E0`.
+- Further stages include GOP configuration, encode-parameter validation/packing, encoder setup/start, and the ZIMA DVENC launch command.
+
+This chain is a stronger candidate for locating the actual encoder start parameter construction than the diagnostic reader at `0x6368CFFC`. The next static task is to trace the 272-byte builder's source fields and the format/chroma stage's selected case into the final encoder request, then compare the resulting input-format fields with the encoder-side consumer.
+
+### 12.3 Separation from the Imola logging evidence
+
+A separate upstream A6400 evidence report for `create_imola_enc_start_param` contains useful field names such as `InputFormat`, but its image SHA-256 is `dd8f8d0cc74ad4b70100e5728cf8b159b5155e7fb50eaf1147b99c9054740209`, not this ZV-E10 target SHA-256. Its addresses, offsets, accepted values, and structure layout are therefore **not imported** into this audit. It is a useful search vocabulary only, not ZV-E10 proof.
+
+### 12.4 Evidence required before proposing a patch
+
+1. Re-derive the format/chroma handler and enumerate each case, including the input selector and all register/parameter writes.
+2. Trace the selected case through the encoder-start path into the final start parameter block.
+3. Identify the source allocation and input-plane layout actually supplied to the encoder; prove 4:2:2 rather than infer it from codec profile or register labels.
+4. Check that the 4K mode's buffers, strides, alignment, and bandwidth are compatible with the selected format.
+5. Only then propose a minimal static candidate and its independent validation plan.
+
+No camera test is requested yet. No firmware, RAM, settings, or SD-card changes are authorized or implied.
