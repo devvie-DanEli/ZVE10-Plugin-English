@@ -876,6 +876,35 @@ def main() -> int:
     print("  PathProcessDowncon's selector-7 tables map listed HD/SD source sizes to SD 720x480/576 valid images.")
     print("  The 768-pixel canvas and unit types 0x187/0x1B0 are table values; no pixel packing is inferred.")
 
+
+    print("vef_pathprocess_constructor_registration:")
+    check_exact(blob, va_to_offset(0x63761068),
+                bytes.fromhex("73 b5 5f 4c 5f 4b 7c 44 5f 4e e5 58 7e 44 28 46 ff f7 b4 ff"),
+                "VEF process registration initializer")
+    check_exact(blob, va_to_offset(0x63761128),
+                bytes.fromhex("ff f7 88 fe 41 4b 30 46 41 4e 2a 46"),
+                "PathProcessDowncon constructor call and registration setup")
+    check_exact(blob, va_to_offset(0x63761138),
+                bytes.fromhex("80 f3 34 fd 30 46 ff f7"),
+                "PathProcessDowncon registration helper call")
+    check_exact(blob, va_to_offset(0x63761180),
+                bytes.fromhex("ff f7 e0 fe 33 4b 30 46 33 4e 2a 46"),
+                "PathProcessMapDownconHd constructor call and registration setup")
+    check_exact(blob, va_to_offset(0x63761190),
+                bytes.fromhex("80 f3 08 fd 09 21 30 46"),
+                "PathProcessMapDownconHd registration helper call")
+    check_exact(blob, va_to_offset(0x63AE1BA4),
+                bytes.fromhex("03 46 08 46 80 b4 19 46 00 af bd 46 80 bc 04 f0 cf bd"),
+                "VEF registration argument-swap thunk")
+    check_exact(blob, va_to_offset(0x63AE6754),
+                bytes.fromhex("2d e9 f8 43 04 46 4d f6 1c 40 15 46 00 af c6 f2 5e 40 0e 46"),
+                "shared VEF object registration helper")
+    check_exact(blob, va_to_offset(0x63AE6786),
+                bytes.fromhex("60 5c 60 9e f2 c6 40 5e 68 11 60 dd"),
+                "VEF registration node stores token/object/owner fields")
+    print("  VEF initializer constructs PathProcessDowncon and PathProcessMapDownconHd, then registers both.")
+    print("  Registration helper stores a linked-list node; this proves subsystem registration, not active movie-mode selection.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
