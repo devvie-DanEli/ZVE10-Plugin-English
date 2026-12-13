@@ -125,7 +125,7 @@ A further read-only call-chain pass closed the direct caller and clarified what 
 - Inside `SyncRCCalc`, the aspect selector load is `[[context+0x0C]+0x80]`. It is a runtime field, not a fixed constant in the firmware image.
 - Existing ZV-E10 capture-profile traces show `RC_Updt S/E` during both Live View and a 4K24 recording session. Those traces only establish that the routine executes in those sessions; they do not dump the selector or output structure.
 
-The same firmware contains C++ RTTI/type-name records for `RcResize` and `RcResizeCalc`. Their type-info objects are at VA `0x645E5A3C` and `0x645E5A44`, and the corresponding vtable regions include the common hardware-configuration method at VA `0x63A43F48`. That method writes RC horizontal/vertical register groups through MMIO helper calls. Its existence is now confirmed as a target-specific RC resize path; however, no data-flow edge has yet been proven from the `SyncRCCalc` output pointer to the `RcResize` method's parameter object. Do not treat the method address or A6400's vtable slot as an approved patch location.
+The same firmware contains C++ RTTI/type-name records for `RcResize` and `RcResizeCalc`. Their type-info objects are at VA `0x645E5A3C` and `0x645E5A44`, and both vtable groups share the input validator `CheckInputImage` at VA `0x63A43F48` (slot `+0x1C`). **Correction:** this method validates image descriptors; it is not the hardware-configuration endpoint. The actual `RcResizeCalc` register-calculation methods are separate virtual entries at slots `+0x28` (`CalcRegisterRc`, VA `0x63A47384`) and `+0x2C` (`CalcRegisterSrc`, VA `0x63A46FD0`), as detailed in Section 12. The relationship between the `SyncRCCalc` output object and the descriptor passed to those methods remains unproven.
 
 **Next proof required:** resolve the runtime object behind `[*0x643D88C8 + 0x4968]`, identify the producer of `[[context+0x0C]+0x80]`, and trace the geometry object to the `RcResize` call/dispatch. Until then, the 16:9→3:2 one-byte TBB edit remains a candidate only.
 
@@ -189,14 +189,63 @@ The vtable groups have the corresponding type-info pointers immediately before t
 - `RcResize`: type-info pointer at `0x6458D7AC`, function array begins at `0x6458D7B0`.
 - `RcResizeCalc`: type-info pointer at `0x6458D7E4`, function array begins at `0x6458D7E8`.
 
-Both function arrays contain the Thumb pointer `0x63A43F49` at vtable offset `+0x1C`, i.e. the same shared virtual method entry VA `0x63A43F48`. This binds that method to both exact-target class vtable groups, rather than merely noting that the method exists somewhere in the RC subsystem.
-
-### Shared method behavior observed statically
-
-At `0x63A43F48`, the method receives an image/resize parameter object through `r1`. Its validation and configuration path reads fields including `+0x24`, `+0x28`, `+0x2C`, `+0x34`, and `+0x36`. For the accepted cases it dispatches multiple parameter groups through `0x63A427A8` and `0x63A42820`; those helpers construct fixed-size register/configuration packets and submit them through the RC control-service path (`0x63A4270C`). This is evidence of the target's class-level register-configuration endpoint. It does not by itself establish that a particular `SyncRCCalc` output object is passed to it.
+Both function arrays contain the Thumb pointer `0x63A43F49` at vtable offset `+0x1C`, i.e. the same shared virtual method entry VA `0x63A43F48`. This is the `CheckInputImage` validator, not the register-calculation endpoint. It validates input image descriptors and rejects unsupported image type/format or alignment/geometry conditions. The actual calculation methods occupy separate `RcResizeCalc` slots `+0x28` and `+0x2C`; see Section 12.
 
 ### What remains unproven
 
 The update-type-2 `RC_Updt` branch still passes a runtime output pointer loaded via `[*0x643D88C8 + 0x4968]` into `SyncRCCalc`. The pointer slot and context region are BSS-backed, so the resulting object identity cannot be recovered from the static image. No complete data-flow edge from that output pointer to the `RcResize` / `RcResizeCalc` parameter object has yet been proven. The aspect selector's live value during 4K24/25 recording also remains unknown.
 
 **Current interpretation:** the target's resize classes and a shared hardware-configuration virtual method are now independently identified. This materially narrows the OpenGate handoff search, but the one-byte TBB edit remains a candidate only; do not deploy it until the runtime object handoff, recording selector, geometry, and MP4 display-aspect behavior are verified.
+
+
+## 12. Corrected RcResizeCalc vtable and register-calculation methods
+
+A closer disassembly of the exact ZV-E10 2.03 vtable entries corrects the earlier interpretation of the shared `+0x1C` method and identifies the actual resize-calculation slots.
+
+### 12.1 Shared validator is not a register writer
+
+The method at VA `0x63A43F48`, stored at `+0x1C` in both the `RcResize` and `RcResizeCalc` vtable groups, is `CheckInputImage`. It validates input-image descriptors; among the checks are image type/format and pixel/strip alignment. The surrounding RC diagnostics include messages such as `Not RC_IP_TYPE_IP: 8byte alignment` and `canvas x %d (64 pixels alignment)`. This method is not the code that calculates or submits the RC resize register parameters.
+
+The relevant exact-target vtable entries are:
+
+| Class vtable | Slot | Thumb target | Interpretation |
+|---|---:|---:|---|
+| `RcResize` (`0x6458D7B0`) | `+0x1C` | `0x63A43F49` | `CheckInputImage` |
+| `RcResize` (`0x6458D7B0`) | `+0x20` | `0x63A43C65` | `CheckOutputImage` |
+| `RcResize` (`0x6458D7B0`) | `+0x24` | `0x63A43BB9` | `CheckOutputImageType` |
+| `RcResize` (`0x6458D7B0`) | `+0x28` | `0x63A45431` | body not independently named here |
+| `RcResize` (`0x6458D7B0`) | `+0x2C` | `0x63A457BD` | body not independently named here |
+| `RcResizeCalc` (`0x6458D7E8`) | `+0x1C` | `0x63A43F49` | `CheckInputImage` |
+| `RcResizeCalc` (`0x6458D7E8`) | `+0x20` | `0x63A43C65` | `CheckOutputImage` |
+| `RcResizeCalc` (`0x6458D7E8`) | `+0x24` | `0x63A43BB9` | `CheckOutputImageType` |
+| `RcResizeCalc` (`0x6458D7E8`) | `+0x28` | `0x63A47385` | `CalcRegisterRc` |
+| `RcResizeCalc` (`0x6458D7E8`) | `+0x2C` | `0x63A46FD1` | `CalcRegisterSrc` |
+
+The low bit in each listed function pointer marks Thumb entry; subtract one to get the code VA.
+
+### 12.2 The actual calculation methods
+
+Exact-target source-string references and disassembly identify:
+
+- `RcResizeCalc::CalcRegisterRc`: code VA `0x63A47384`, vtable slot `+0x28`.
+- `RcResizeCalc::CalcRegisterSrc`: code VA `0x63A46FD0`, vtable slot `+0x2C`.
+
+Both receive the calculation object in `r2` (copied to `r4`) and an additional descriptor argument in `r3`. They construct scratch register/configuration records, use image dimensions and fixed-point parameters, and call the RC packet helpers `0x63A427A8` and `0x63A42820`. The RC-side calculation also copies generated blocks into per-instance working regions. These are the actual resize-calculation methods, unlike the shared `CheckInputImage` validator.
+
+The source-side calculator reads, among other fields, `[r4+0x98]`, `[r4+0xD0]`, `[r4+0xE4]`, `[r4+0xE8]`, `[r4+0xEC]`, and `[r4+0xF0]`. It dereferences the value at `r4+0xD0` and consumes nested descriptor values at offsets including `+0x90`, `+0x94`, `+0x98`, `+0x9C`, `+0xA8`, and `+0xAA`. The RC-side calculator follows a related descriptor convention and produces its own register packets and bookkeeping data.
+
+### 12.3 Pointer-layout mismatch: the SyncRCCalc output is not yet the same proven descriptor
+
+Inside `SyncRCCalc` at `0x6394DCAC`, the output argument is preserved as `r4`. The function fills fields in that output object and builds an **inline** geometry sub-structure at `r4+0xD0`. Calls through `0x63D93036` / `0x63D93072` reach `0x63962288`, which writes geometry values into the destination passed in `r2` (the `r4+0xD0` region), including fields within the first `0x34` bytes of that sub-structure.
+
+By contrast, `CalcRegisterRc` and `CalcRegisterSrc` load `[r4+0xD0]` and then dereference it as a pointer to another descriptor (for example, reading `[pointer+0x90]` and `[pointer+0x94]`). Matching field offsets elsewhere do **not** establish object identity: the `SyncRCCalc` output object currently traced has an inline sub-structure at `+0xD0`, while the calculation methods expect a pointer at `+0xD0`.
+
+There may be an adapter, copied descriptor, alternate object instance, or another output owner in the intervening RC update sequence, but the static trace has not identified it. Do not pass the `SyncRCCalc` output pointer directly to either calculator on the basis of the current evidence.
+
+### 12.4 Next static proof
+
+The next offline target is the `RcDriver` setup/update path that invokes the `RcResizeCalc` virtual slots and supplies their descriptor arguments. Existing `InitHSeqCt` / `InitVSeqCt` paths contain virtual calls through slots `+0x20) and `+0x2C); these are useful call-chain anchors, but the dynamic class identity and descriptor producer still need to be proven. The remaining static search should follow the object passed as `r2`/ `r3` into those methods, rather than assume the SyncRCCalc output is passed unchanged.
+
+After the static object path is narrowed, camera-side **read-only** observation will be needed to confirm the live aspect selector and geometry/pointer values during 4K24 and 4K25. That test is not yet needed now.
+
+**Current decision:** this correction identifies the real `RcResizeCalc` register-calculation methods and removes a false validator-to-register-writer link. It does not close the `SyncRCCalc` → `RcResizeCalc` handoff, prove the target RC0/RC1 geometry, or validate a recording. The one-byte TBB edit remains candidate-only and must not be deployed.
