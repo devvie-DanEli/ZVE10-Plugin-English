@@ -81,3 +81,20 @@ Until these gates pass, the current result is a target-specific research map, no
 - A6400 Cine422 hardware/offline evidence: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0837-cine422-port-a6400-8257.md
 - Exact ZV-E10 2.03 static inventory: ../cine422_zve10_203/CINE422_4K_ENCODER_TRACE.md
 - Exact ZV-E10 2.03 IMOLA/SSYC inventory: ../cine422_zve10_203/AVCAM_STATIC_AUDIT.md
+
+
+## 5. AVC table consumer located (exact-target static call/dataflow)
+
+A routine in the ZV-E10 `enc/imola_enc_param.cpp` code path contains PC-relative references that resolve to the AVC table base at VA `0x63E8A620` (PA `0x03E8A620`).
+
+Key instructions:
+
+- VA `0x639FB0B2`: loads a literal-pool offset; `0x639FB0B8` adds PC, resolving the base to `0x63E8A620`.
+- The routine walks candidate records using the `0x64` stride.
+- VA `0x639FB140` loads the same table base, sets stride `0x64`, calculates `base + 0x64 × index`, and stores the selected record pointer at `[r4 + 0x7E0]`.
+- The same routine has PC-relative references to the firmware strings `[IMLENCPRM] overwrite config_start_param_avc !`, `found config_start_param_avc index:%d`, and `found config_start_param_avc index:%d ->fixed`.
+
+This proves the ZV-E10 encoder-parameter path consumes the table address and uses its record stride to derive a selected AVC parameter-record pointer. It closes the earlier uncertainty that the 4K AVC region was only a coincidental matching data layout.
+
+**Remaining distinction:** this static trace has not yet demonstrated which exact table indices are selected for the ZV-E10 4K 24p/25p recording states. The table contains 23+ records with multiple raster families; the 4K candidates are indices 0–5. The active mode-to-index selection conditions must be traced before changing those six profile fields. This evidence also does not prove that the separate create-channel candidate table at `0x63E8EFC0` is the matching create-channel consumer.
+
