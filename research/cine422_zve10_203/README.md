@@ -241,3 +241,8 @@ This is a more promising independent route than the optional 6K-to-1080p60 mode.
 A direct per-record inspection of the candidate create-channel tables found that the six-record block at `0x03E8EFC0` contains five 3840×2160 entries and one 1920×1080 entry. The separate five-record block at `0x03E8F150` contains five 1920×1080 entries. The repeated stock six-byte signature therefore does not prove a one-to-one mapping to AVC rows 0–5. The updated read-only validator now checks the geometry words, and the detailed evidence is in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
 
 This does not change the current stop condition: there is still no ZV-E10 2.03 Cine422 patch table or deployable binary. The 4K encoder/create-channel consumers and the 4:2:2 producer/consumer path must be identified before preparing a camera test.
+
+## Existing hires feature vs native 4K Cine422
+
+The repository's existing `zvp_hires` 11-site mode is the separate 4.9K-to-1080p uncompressed UYVY 4:2:2 path. Its `49K_4K_150M` option retains stock 4K 8-bit 4:2:0 and changes bitrate only. Neither is the native 3840×2160 Cine422 mode now under investigation. A separate cross-check verifies all 11 existing hires stock fingerprints against the pinned firmware; this confirms byte identity, not recorded output. See [EXISTING_HIRES_VS_NATIVE_4K_CINE422.md](EXISTING_HIRES_VS_NATIVE_4K_CINE422.md).
+
