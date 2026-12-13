@@ -246,3 +246,6 @@ This does not change the current stop condition: there is still no ZV-E10 2.03 C
 
 The repository's existing `zvp_hires` 11-site mode is the separate 4.9K-to-1080p uncompressed UYVY 4:2:2 path. Its `49K_4K_150M` option retains stock 4K 8-bit 4:2:0 and changes bitrate only. Neither is the native 3840×2160 Cine422 mode now under investigation. A separate cross-check verifies all 11 existing hires stock fingerprints against the pinned firmware; this confirms byte identity, not recorded output. See [EXISTING_HIRES_VS_NATIVE_4K_CINE422.md](EXISTING_HIRES_VS_NATIVE_4K_CINE422.md).
 
+## APL0 candidate instruction context
+
+The existing APL0 candidate at `0x639253AC` is now disassembled with its replacement bytes. The proposed replacement forces every nonzero `context+0xE60` selector to `1` and leaves zero unchanged, bypassing the stock secondary six-way selector mapping. Its semantic owner is unresolved, so this remains an unconfirmed candidate and is excluded from any new native 4K Cine422 patch proposal. See [APL0_CANDIDATE_CONTEXT.md](APL0_CANDIDATE_CONTEXT.md).
