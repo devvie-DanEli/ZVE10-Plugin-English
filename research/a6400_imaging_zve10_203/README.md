@@ -42,3 +42,13 @@ The upstream ZV-E10 package directory labels its target package set 2.02, but it
 ## Safety boundary
 
 All current work is offline. No camera connection, RAM write, firmware write, reboot, or deployment was performed. This branch contains research notes only; it does not add or alter a camera runtime or loader.
+
+
+## Latest oversampling trace
+
+A target-specific `SyncRCCalc.cpp` function has been identified at VA `0x6394DCAC`, called from an `RC_Updt` routine. Its seven-case aspect table maps selector 1 to 16:9 and selector 3 to 3:2. An analogous ZV-E10 redirect is now documented as a **conditional one-byte candidate**, not a validated patch:
+
+- [SyncRCCalc 3:2 candidate trace](SYNCRC_3TO2_CANDIDATE.md)
+- [Oversampling feasibility and remaining gates](OVERSAMPLING_FEASIBILITY.md)
+
+The next gate is to prove the selector value and follow the generated parameters into the active 4K 24/25p RC0/RC1 horizontal-resizer writes.
