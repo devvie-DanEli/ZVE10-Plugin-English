@@ -68,7 +68,17 @@ Two other target-side 0x120-byte property builders were located, but their funct
 - The builder at 0x63729328 is inside VDF::VdfInputCmdSetHdTrimming::PinSendMyself (caller at 0x6372939A). It installs property key 0x11 with a 0x120-byte payload from sp+8, populated through virtual methods at offsets +0xB80, +0xB88, and +0xB90 on the supplied input object.
 - The builder at 0x63730590 is inside VDF::VdfInputCmdUpdateYuvPin::UpdateYuvQfhdThroughResize (entry at 0x6373049A). It copies/updates another 0x120-byte payload and installs it under key 0x11.
 
-These are useful evidence that the VDF input command layer uses a 0x120-byte key-0x11 property, but they are **not proven to be the source map** consumed by the out_pin0_send serializer at 0x6374AE88. Matching property key and payload size are insufficient to establish object identity or a link to the movie-recording path. The three virtual getters' owner/type and their relationship to the producer remain unresolved.
+These are useful evidence that the VDF input command layer uses a 0x120-byte key-0x11 property, but they are **not proven to be the source map** consumed by the out_pin0_send serializer at 0x6374AE88. Matching property key and payload size are insufficient to establish object identity or a link to the movie-recording path.
+
+The owner of the three virtual slots is now identified from the target RTTI/vtable map. The typeinfo records at 0x645B386C/0x645B3870 pair vtable 0x6458F438 with the RTTI name `N3VDF17SubsystemAccessorE`; the adjacent interface record at 0x645B3860/0x645B3864 identifies `VDF::SubsystemAccessorIf` with vtable 0x6458F570. The concrete `VDF::SubsystemAccessor` vtable contains:
+
+| Slot | Stored Thumb pointer | Function VA | What the function body shows |
+|---:|---:|---:|---|
+| +0xB80 | 0x63DFE5DF | 0x63DFE5DE | Calls the output object's vtable +0x2C, then clears output byte +0x10E |
+| +0xB88 | 0x63DFDCC5 | 0x63DFDCC4 | Calls the output object's vtable +0x24 and returns its low byte |
+| +0xB90 | 0x63AE1AA5 | 0x63AE1AA4 | Shared helper; full semantic identity not yet established |
+
+The three callsites in the builder at 0x63729258 load these exact slots from the supplied SubsystemAccessor object and invoke them with separate stack output objects at sp+8, sp+0x128 and sp+0x158. The caller at 0x6372939A passes its third argument as that SubsystemAccessor object. This identifies the vtable owner and concrete implementations, but does not yet tell us what each returned/output object represents or prove that the resulting key-0x11 property is the same property map later consumed by out_pin0_send.
 
 The ten-entry 0x84-byte stocker ring must not be assumed to be the same object as either VDF input-command payload: they have different record sizes and access paths.
 
@@ -80,7 +90,7 @@ The ten-entry 0x84-byte stocker ring must not be assumed to be the same object a
 
 ## 6. Next offline gates
 
-1. Identify the vtable owner for getter methods at offsets +0xB80, +0xB88, and +0xB90 used to populate the 0x120-byte key-0x11 payload.
+1. Decode the three SubsystemAccessor slot implementations (+0xB80/+0xB88/+0xB90) and the output-object types they initialize or query.
 2. Decode the three 0x40-byte records consumed by 0x6374AE88, including the words emitted to SSYC output +0x04/+0x08 and the geometry-table compression byte.
 3. Establish how the key-0x11 object relates, if at all, to ProcPinCtrlYc::StockEntry and GetYcRecordingState.
 4. Only after those links are proven should any candidate source fields be considered Cine422 patch sites.
