@@ -1,6 +1,6 @@
 # Cine422 — ZV-E10 2.03 4K path audit
 
-**Status: exact-target stock anchors are independently verified; recording-mode changes remain unproven. No patch is approved by this note.**
+**Status: exact-target AVC and create-channel consumers are now located, with index-aligned 4K records verified. Recording-mode selection and parameter acceptance remain open. No patch is approved by this note.**
 
 ## 1. Target image and stock rows
 
@@ -20,11 +20,11 @@ SHA-256 of the full six-row, 600-byte region:
 
 `59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234`
 
-The six-record create-channel candidate starts at PA `0x03E8EFC0`, stride `0x28`. Each record begins with `00 01 01 03 05 07`. SHA-256 of the 240-byte region:
+The first six create-channel records begin at PA `0x03E8EFC0`, stride `0x28`. Each record's six-byte field at `+0x1C` is `00 01 01 03 05 07`. SHA-256 of this 240-byte 4K prefix:
 
 `139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1`
 
-Both hashes match the existing exact-target trace. The create-channel table remains a candidate until its ZV-E10 callsites prove that these six records are consumed alongside AVC rows 0–5.
+The consumer trace below establishes that this is the prefix of a 168-entry create-channel table, not a standalone six-record table.
 
 ## 2. A6400 parameter sets are references, not ZV-E10 patch values
 
@@ -47,7 +47,7 @@ Prove that the target 4K recorder looks up the AVC row group at `0x03E8A620`, an
 
 ### Gate B — create-channel consumers
 
-Cross-reference the candidate region at `0x03E8EFC0` to the actual create-channel object or function. Its six-byte signature and stride match the reference layout, but no call-path proof has been recorded.
+The direct consumer is now located at helper VA `0x639FD6F4`, called from the wrapper at `0x639FD7CC`. It uses a `0x28` stride and reads the target create-channel records. The remaining task is to prove which row is selected by each active ZV-E10 recording state.
 
 ### Gate C — encoder handoff
 
@@ -67,8 +67,8 @@ Other 4:2:2/10-bit dependencies are not ready:
 
 ## 4. Next implementation milestone
 
-1. Identify and trace both AVC-row and create-channel table consumers.
-2. Prove that the same selected 4K mode indexes both tables.
+1. Map the request-object fields that select the 4K AVC row and create-channel row for each recording setting.
+2. Prove which active 4K 24p/25p/30p selections resolve to indices 0–5, rather than inferring from table order.
 3. Emulate the target-specific profile swap and restoration, with exact stock/patched byte checks.
 4. Validate the target IMOLA request field and the actual YC/SSYC producer's bit-depth/chroma metadata.
 5. Only then build a standalone target-specific test mod and consider a controlled camera trial.
@@ -96,5 +96,35 @@ Key instructions:
 
 This proves the ZV-E10 encoder-parameter path consumes the table address and uses its record stride to derive a selected AVC parameter-record pointer. It closes the earlier uncertainty that the 4K AVC region was only a coincidental matching data layout.
 
-**Remaining distinction:** this static trace has not yet demonstrated which exact table indices are selected for the ZV-E10 4K 24p/25p recording states. The table contains 23+ records with multiple raster families; the 4K candidates are indices 0–5. The active mode-to-index selection conditions must be traced before changing those six profile fields. This evidence also does not prove that the separate create-channel candidate table at `0x63E8EFC0` is the matching create-channel consumer.
+**Remaining distinction:** this static trace has not yet demonstrated which exact table indices are selected for the ZV-E10 4K 24p/25p recording states. The AVC resolver walks 148 active records and stops at a type-`0x16` sentinel at index 148; the 4K records are indices 0–5. The separate create-channel table contains 168 records. The active mode-to-index selection conditions must be traced before changing those six profile fields. This evidence also does not prove that the separate create-channel candidate table at `0x63E8EFC0` is the matching create-channel consumer.
 
+
+
+## 6. Create-channel table consumer and cross-table index check
+
+The candidate create-channel data is directly consumed by the exact-target encoder-parameter path.
+
+- Create-channel table base: VA `0x63E8EFA4`, PA `0x03E8EFA4`, file offset `0x008C8FA4`.
+- Record stride: `0x28`.
+- The table has 168 records (`0xA8 × 0x28 = 0x1A40` bytes).
+- SHA-256 of the full 6,720-byte region: `46e943ea674f87c60eb944615ddb8b8c13f83dc2ae55ffe4c7cac61ba28b814d`.
+- The six 4K records begin at PA `0x03E8EFC0` because their copied channel-format field starts at record offset `+0x1C`.
+
+Helper VA `0x639FD6F4` receives the candidate index in `r2` and an output pointer in `r3`. It derives a record pointer using the `0x28` stride, copies the channel-format bytes at record offsets `+0x1C..+0x21` into the output structure, and also copies the adjacent mode fields at `+0x23..+0x25`. Its wrapper at VA `0x639FD7CC` calls this helper at `0x639FD906`, `0x639FD94C`, `0x639FD9B4`, and `0x639FDA14` while matching candidate configurations. The wrapper's scan uses an upper bound of `0xA8` records.
+
+The same wrapper calls the AVC resolver at VA `0x639FB080` (callsite `0x639FD82A`). That resolver independently searches the AVC table at VA `0x63E8A620`, uses its `0x64` stride, stores the selected AVC record pointer at parent-object offset `+0x7E0`, and stops when it reaches the type-`0x16` sentinel at AVC row index 148. This is direct evidence that the channel-record builder and AVC resolver participate in the same higher-level encoder-parameter path.
+
+An exact row-field comparison against the pinned image shows that create-channel records 0–92 and AVC records 0–92 align on all of these fields:
+
+| Create-channel field | AVC field | Match |
+|---|---|---|
+| `+0x00` (record type) | `+0x00` | exact |
+| `+0x04` | `+0x08` | exact |
+| `+0x08` | `+0x0C` | exact |
+| `+0x10` | `+0x14` | exact |
+| `+0x14` | `+0x18` | exact |
+| `+0x18/+0x1A` (width/height) | `+0x04/+0x06` | exact |
+
+In particular, indices 0–5 match exactly across the two table families and all describe 3840×2160 rows. Indices 93 onward diverge between the tables, so the index alignment must not be generalized beyond the verified 0–92 range.
+
+**What remains unknown:** the request-object producer and its state values have not yet been traced far enough to map each visible 4K recording option to the resulting AVC and create-channel indices. The fact that the first six records align and are directly consumed does not establish whether a given menu selection resolves to index 0, 1, 2, 3, 4, or 5, nor does it establish that the A6400's 4:2:2 profile bytes are accepted by the ZV-E10 encoder.
