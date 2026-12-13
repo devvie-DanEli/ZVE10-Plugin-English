@@ -30,10 +30,11 @@ The `PathProcessPrms` vtable confirms:
 This is the concrete getter/setter used by the previously traced `PathManager` path. The PathManager SetPath handler obtains the payload through the input object's virtual `+0x08`, reads the first `u16` of that payload, and uses it as an index into its static process-object table at `0x645B4898`.
 
 The same class has additional vtable methods which the `VefPathCmdSetPath` adapter calls:
-- `+0x54` → `0x63761CD4`, a short PC-relative address-return stub.
-- `+0x58` → `0x6375FC60`, reached through the tail branch at `0x63D04650`.
-- `+0x5c` → `0x63D04468`, which returns the halfword at `this+0x14` when byte `this+0x245` is zero, otherwise returns `-1`.
-- `+0x60` → `0x63D04478`, which writes a byte to `this+0x246`.
+- `+0x54` → `0x63D0423A`: clears the byte at `this+0x24a`.
+- `+0x58` → `0x63761CD4`, reached through the tail branch at `0x63D04654`; this is a short PC-relative address-return stub.
+- `+0x5c` → `0x6375FC60`, reached through the tail branch at `0x63D04650`.
+- `+0x60` → `0x63D04468`, which returns the halfword at `this+0x14` when byte `this+0x245` is zero, otherwise returns `-1`.
+- `+0x64` → `0x63D04478`, which writes a byte to `this+0x246`.
 
 These method bodies are verified, but their field names and user-facing meanings are not known. They should be treated as parameter/state plumbing, not as proof that any particular selector key is a movie-recording mode.
 
@@ -47,7 +48,7 @@ The initializer beginning at `0x6375EAEC` calls that constructor at `0x6375EB12`
 
 Be careful with a nearby address: **`0x63D01D40` is the deleting-destructor wrapper**, which calls destructor body `0x6375E07C` and then the VEF deallocator. It is not the constructor.
 
-The handler at `0x6375E568` keeps the incoming parameter object in `r4`. In the handler's branch containing the call at `0x6375E658`, it passes that same `r4` object as argument 2 to adapter `0x63D01E14`. The adapter queries the parameter object's virtual methods, including the `+0x54`, `+0x58`, `+0x5c` and `+0x60` methods above, and uses the command object's own `+0x04` pointer to reach another object. This is the first clear bridge from the registered SetPath command into the parameter wrapper's metadata interface.
+The handler at `0x6375E568` keeps the incoming parameter object in `r4`. In the handler's branch containing the call at `0x6375E658`, it passes that same `r4` object as argument 2 to adapter `0x63D01E14`. The adapter queries the parameter object's virtual methods, including the `+0x58`, `+0x5c` and `+0x60` methods above (the handler separately calls the `+0x54` method), and uses the command object's own `+0x04` pointer to reach another object. This is the first clear bridge from the registered SetPath command into the parameter wrapper's metadata interface.
 
 That adapter bridge is separate from the PathManager payload getter/setter path. Although the two paths operate on the same named `PathProcessPrms` class, the static code examined so far does not prove which caller sets `this+0x0c`, what payload object it points to during stock recording, or whether the adapter's metadata fields encode the same `u16` selector later consumed by PathManager.
 
