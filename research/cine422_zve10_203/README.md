@@ -249,3 +249,7 @@ The repository's existing `zvp_hires` 11-site mode is the separate 4.9K-to-1080p
 ## APL0 candidate instruction context
 
 The existing APL0 candidate at `0x639253AC` is now disassembled with its replacement bytes. The proposed replacement forces every nonzero `context+0xE60` selector to `1` and leaves zero unchanged, bypassing the stock secondary six-way selector mapping. Its semantic owner is unresolved, so this remains an unconfirmed candidate and is excluded from any new native 4K Cine422 patch proposal. See [APL0_CANDIDATE_CONTEXT.md](APL0_CANDIDATE_CONTEXT.md).
+
+## Upstream native 4K reference update
+
+The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. Its A6100 and A7RM4A variants still retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. This supports keeping the ZV-E10 native 4K path separate from the still-unproven HD bypass. The ZV-E10 consumer/call path remains to be confirmed. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md).
