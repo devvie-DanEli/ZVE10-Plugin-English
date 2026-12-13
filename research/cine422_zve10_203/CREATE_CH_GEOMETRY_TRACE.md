@@ -1,50 +1,104 @@
-# ZV-E10 2.03 create_ch geometry cross-check
+# ZV-E10 2.03 create_ch consumer and geometry — corrected
 
-**Target:** `av-cam.bin`, 17,289,388 bytes, SHA-256
+**Target:** pinned `av-cam.bin`, 17,289,388 bytes, SHA-256
 `bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa`.
 
-**Scope:** offline byte inspection only. No camera was connected and no live memory or firmware was written.
+**Scope:** offline byte inspection and original Thumb instruction disassembly only. No camera access, RAM writes, firmware writes, or deployment.
 
-## Finding
+## Correct full-record table
 
-The six-record `create_ch` candidate at PA `0x03E8EFC0`, stride `0x28`, does contain the repeated stock six-byte signature `00 01 01 03 05 07` in every record. However, the 32-bit geometry word at record offset `+0x24` is not uniform:
+The full create-channel table begins at:
 
-| Record | PA | Geometry word at +0x24 | Decoded dimensions |
-|---:|---:|---:|---:|
-| 0 | `0x03E8EFC0` | `0x08700F00` | 3840 × 2160 |
-| 1 | `0x03E8EFE8` | `0x08700F00` | 3840 × 2160 |
-| 2 | `0x03E8F010` | `0x08700F00` | 3840 × 2160 |
-| 3 | `0x03E8F038` | `0x08700F00` | 3840 × 2160 |
-| 4 | `0x03E8F060` | `0x08700F00` | 3840 × 2160 |
-| 5 | `0x03E8F088` | `0x04380780` | 1920 × 1080 |
+- PA: `0x03E8EFA4`
+- File offset: `0x008C8FA4`
+- Record stride: `0x28`
+- Record count scanned by the consumer: `0xA8` (168)
+- Width/height: u16 at record offsets `+0x18` and `+0x1A`
+- Six-byte create-channel profile: record offset `+0x1C`
 
-The word decodes as two little-endian 16-bit dimensions: width in the low half and height in the high half. The first five therefore represent 3840×2160 records; the sixth is 1920×1080.
+The earlier constants `0x03E8EFC0` and `0x03E8F150` are **not full-record bases**. They point to the six-byte profile fields at `record + 0x1C`:
 
-A separate five-record HD candidate begins at PA `0x03E8F150`, also with stride `0x28`. All five records in that block carry the `0x04380780` (1920×1080) geometry word.
+- 4K profile field PA: `0x03E8EFC0` = full record 0 profile field.
+- HD profile field PA: `0x03E8F150` = full record 10 profile field.
 
-## Interpretation for the port
+## Direct ZV-E10 consumer trace
 
-The geometry difference is real, but it is not by itself evidence that the six-record candidate is wrong or that record 5 should be skipped.
+The consumer is the target's `config_create_ch_param` path, whose Thumb entry is file offset `0x004377CC` (runtime VA `0x639FD7CC`). Its table base is recovered directly from its own instructions:
 
-The current AlphaPrism reference implementation explicitly iterates six native 4K AVC rows and pairs each row index `r` with create-channel record index `r` using the two table strides. Its target-specific 4K create-channel base is consistently at AVC row base + `0x49A0`, the same relative offset as this ZV-E10 candidate. The reference therefore supports index-aligned six-entry pairing as the working hypothesis.
+1. At file offset `0x00437824`, `LDR r7, [PC, #0x2D8]` reads the literal at `0x00437B00`.
+2. The literal word is `0x00491768`.
+3. At file offset `0x00437838`, `ADD r7, PC` uses PC `0x0043783C`.
+4. The resolved file target is `0x00491768 + 0x0043783C = 0x008C8FA4`, exactly the full table base above.
 
-The sixth ZV-E10 record's 1920×1080 geometry still needs an explanation. It could represent a secondary/auxiliary channel associated with the sixth AVC row, but that is only a hypothesis. The exact ZV-E10 code that selects and consumes the table has not been traced yet, so the reference's pairing convention is not proof of the ZV-E10 call path.
+The consumer then iterates records with a `0x28` increment and an index limit of `0xA8` (168). The verified loop bytes at `0x00437980` include the index increment, `add r6, #0x28`, compare against `0xA8`, and branch back.
 
-The separate five-record HD candidate at `0x03E8F150` has `0x04380780` in all five records and is consistent with the HD row group.
+During the match loop, the code reads these table fields and compares them with its incoming parameter object:
 
-The practical decision is: retain all six candidate records in the analysis, investigate record 5 rather than omitting it, and do not write any profile values until the ZV-E10 consumer and input-format path are understood. The comparison is documented further in [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md).
+| Full record field | Incoming parameter field |
+|---|---|
+| `+0x00` | `+0x14` |
+| `+0x08` | `+0x20` |
+| `+0x0C` | `+0x1C` |
+| `+0x10` | `+0x34` |
+| `+0x18` width | `+0x08` |
+| `+0x1A` height | `+0x0A` |
+| `+0x04` | checked against `0xFFFFFFFF` in the sentinel branch |
 
-## Reproduction
+This is an actual table consumer, not merely a matching stride or byte-pattern hypothesis.
 
-The geometry word for each record can be checked directly in the pinned file at:
+## Native 4K and HD records
 
-- 4K candidate: PA `0x03E8EFC0 + index * 0x28 + 0x24`, index 0–5.
-- HD candidate: PA `0x03E8F150 + index * 0x28 + 0x24`, index 0–4.
+The full record's geometry is at `+0x18`, **before** the six-byte profile at `+0x1C`.
 
-The 240-byte six-record region SHA-256 is
-`139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1`.
-The 200-byte five-record HD region was inspected in the same pinned image; its record geometry values were all `0x04380780`.
+| Table index | Full record PA | Raster at +0x18 | Profile field at +0x1C | Signature |
+|---:|---:|---:|---:|---|
+| 0 | `0x03E8EFA4` | 3840×2160 | `0x03E8EFC0` | `00 01 01 03 05 07` |
+| 1 | `0x03E8EFCC` | 3840×2160 | `0x03E8EFE8` | `00 01 01 03 05 07` |
+| 2 | `0x03E8EFF4` | 3840×2160 | `0x03E8F010` | `00 01 01 03 05 07` |
+| 3 | `0x03E8F01C` | 3840×2160 | `0x03E8F038` | `00 01 01 03 05 07` |
+| 4 | `0x03E8F044` | 3840×2160 | `0x03E8F060` | `00 01 01 03 05 07` |
+| 5 | `0x03E8F06C` | 3840×2160 | `0x03E8F088` | `00 01 01 03 05 07` |
+| 10 | `0x03E8F134` | 1920×1080 | `0x03E8F150` | `00 01 01 03 05 07` |
+| 11 | `0x03E8F15C` | 1920×1080 | `0x03E8F178` | `00 01 01 03 05 07` |
+| 12 | `0x03E8F184` | 1920×1080 | `0x03E8F1A0` | `00 01 01 03 05 07` |
+| 13 | `0x03E8F1AC` | 1920×1080 | `0x03E8F1C8` | `00 01 01 03 05 07` |
+| 14 | `0x03E8F1D4` | 1920×1080 | `0x03E8F1F0` | `00 01 01 03 05 07` |
 
-## Next offline gate
+Records 6–9 are also 1920×1080, but carry the separate signature `00 01 01 02 01 07`.
 
-Trace the code that selects and consumes the `create_ch` records and correlate the selected record fields with the AVC row configuration for each native 4K recording setting. Only after that mapping is established should an emulator exercise the candidate 4K 4:2:2 combinations and byte-exact OFF restoration.
+## AVC-row to create_ch-record mapping
+
+The six native 4K AVC rows match the first six full create-channel records by a six-field key. Across all 168 create-channel records, each AVC row's key has exactly one match, and it is the same index:
+
+| AVC row | Matched create_ch record | Unique match across all 168 |
+|---:|---:|---|
+| 0 | 0 | PASS |
+| 1 | 1 | PASS |
+| 2 | 2 | PASS |
+| 3 | 3 | PASS |
+| 4 | 4 | PASS |
+| 5 | 5 | PASS |
+
+The same check maps AVC HD rows 10–14 uniquely to create-channel records 10–14.
+
+For the 4K full six-record region, SHA-256 is
+`2b05aa2998744f7e51469720130291d8e4b357d82b6556f9b372921b2f7b1c9b`.
+The concatenated six signature fields hash to
+`538e3d2bf1bef1356216a8835a4835c57e1941a5b099d0112a1c2d2249266241`.
+
+For the HD full records 10–14, SHA-256 is
+`bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be`.
+
+## Explicit correction to the earlier analysis
+
+The previous audit treated `0x03E8EFC0` (record 0's `+0x1C` profile field) as if it were the start of a complete `0x28)-byte record, then read geometry at `+0x24`. That read actually landed on the **next full record's** `+0x18) width/height field. This caused the false conclusion that 4K record 5 was 1080p.
+
+The correct geometry read is from the full record base at `0x03E8EFA4 + index * 0x28 + 0x18`. All six native 4K records are 3840×2160. The earlier 240-byte overlapping-region hash `139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1` must not be used as the hash of six complete records.
+
+The read-only validator and candidate dry-run model have been corrected to use the full table base, geometry offset, consumer anchor, and unique AVC-to-create_ch key matches.
+
+## What this does and does not prove
+
+**Now verified:** the ZV-E10 consumer's table base, 0x28-byte stride, 168-entry scan, geometry field location, stock signatures, and unique native 4K AVC-row to create-channel-record mapping.
+
+**Still unverified:** whether the reference-derived 4:2:2 profile bytes configure the ZV-E10's encoder and YC producer correctly, whether the resulting samples are natively 8-bit or 10-bit, and whether recordings are valid and stable. These remain the hard gates before a deployable mod or camera test.
