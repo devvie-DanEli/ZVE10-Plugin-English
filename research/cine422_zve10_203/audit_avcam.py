@@ -1306,6 +1306,27 @@ def main() -> int:
     print("  Four matching setter call sequences (r1=1) and no other exact matches: PASS")
     print("  These calls are command-state updates; the initial movie-mode payload producer remains unresolved.")
 
+    # Cross-check the stock fingerprints used by the repository's existing
+    # 4.9K-to-1080p hires module. This confirms exact-target bytes only; it
+    # does not prove each patch site's semantic role or native 4K 4:2:2 output.
+    hires_stock_sites = (
+        (0x03E934C4, bytes.fromhex("01 00 00 00"), "hires SSYC 0x2d7 pool word"),
+        (0x0395AED2, bytes.fromhex("04 22 12 92 03 32"), "hires VFX format record 1"),
+        (0x0395AFEC, bytes.fromhex("04 22 24 92 03 32"), "hires VFX format record 2"),
+        (0x039253AC, APL0_STOCK, "hires APL0 candidate"),
+        (0x0368C976, bytes.fromhex("00 23"), "hires IMOLA chroma setter"),
+        (0x039FA568, INPUT_WIDTH_STOCK, "hires IMOLA width candidate"),
+        (0x03E8A645, bytes.fromhex("64 33 01 00 05 07"), "hires AVC row 0 profile"),
+        (0x03E8A658, bytes.fromhex("68 20 17 00"), "hires AVC row 0 target bitrate"),
+        (0x03E8A660, bytes.fromhex("ae 2f 00 00"), "hires AVC row 0 peak bitrate"),
+        (0x03E8A668, bytes.fromhex("74 19 03 00"), "hires AVC row 0 CPB"),
+        (0x03E8EFC0, bytes.fromhex("00 01 01 03 05 07"), "hires create_ch record 0"),
+    )
+    for pa, expected, label in hires_stock_sites:
+        check_exact(blob, pa_to_offset(pa), expected, label)
+    print(f"existing_hires_stock_fingerprints={len(hires_stock_sites)}/11 PASS")
+    print("  This is a stock-byte check only, not a bitstream/hardware validation.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
