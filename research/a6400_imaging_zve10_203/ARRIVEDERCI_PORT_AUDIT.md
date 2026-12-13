@@ -74,3 +74,19 @@ No ZV-E10 hardware verification is recorded for this build. Do not deploy it unt
 - A6400 physical Classic verification: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0556-arrivederci-classic-fitted-matrix.md
 - A6400 apply/restore readback: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0555-arrivederci-menu-exit-recompute-and-cc8-refill.md
 - ZV-E10 2.03 binary identity: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0812-zve10-plugin-cxd90045-cross-body-contract-verification.md
+
+
+## 6. Independent raw-image check added
+
+The 96-word ZV-E10 S-Log3 EC record at PA `0x03EA7A18` was independently extracted from the supplied target image during this audit:
+
+- file offset: `0x008E1A18`;
+- length: `384` bytes (96 × 32-bit little-endian words);
+- SHA-256: `d676e50c5c0eb2829f9e0e918e03a7cc53fed546b72705e229062602470beaf6`;
+- all 96 words are nondecreasing; first word `0x1500`, final word `0xC8C0`.
+
+This confirms that the target address resolves to a plausible populated 96-point stock EC curve in the exact 2.03 image. It does not validate the Arrivederci curve replacement's rendered output.
+
+The static firmware bytes at `COLOR_PA`, `COLOR_WB_PA`, `CC_TUNING_PA`, and `REFADR0_PA` are zero in this file. These appear to be runtime/BSS data locations; static-file zeros are not substitutes for live RAM stock-value readback. The stock B8/WB coefficient arrays in the upstream source therefore remain source-derived until they are checked against the exact runtime initialization path.
+
+**No FNV value has been inferred from this check.** The SHA-256 above is the measured identity of the 384-byte curve block only.
