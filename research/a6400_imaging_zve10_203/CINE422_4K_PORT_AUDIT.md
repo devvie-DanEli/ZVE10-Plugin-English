@@ -195,3 +195,21 @@ This is **not a ZV-E10 2.03 finding** and must not be copied as its format contr
 This strengthens the existing Gate C requirement: the target-specific IMOLA `input_image_chroma` setter at VA `0x6368C976` and the unresolved YC/SSYC producer are not optional polish; they are necessary evidence before calling Cine422 a real 4:2:2 port. The A6400 donor report is useful as a failure-mode reference only, not as proof of ZV-E10 compatibility.
 
 Reference: AlphaPrism E0815, [ILCE-6400 / PXW-Z90 10-bit pre-IMOLA pipeline audit](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/docs/evidence/0815-a6400-cxd90045-10bit-pre-imola-donor-audit.md).
+
+
+## 10. Cross-workstream ZV-E10 high-depth YC findings — useful lead, not proof of 10-bit capture
+
+A separate AlphaPrism ZV-E10 YC investigation (30 October 2026) contains additional analysis of the same family of RTOS functions and is relevant to the unresolved input side. It must be treated as a cross-workstream lead until its exact `av-cam.bin` hash is matched to the target hash pinned above.
+
+What its retained evidence supports:
+
+- A Linux-side recording-format enum maps `0` to 8-bit, `1` to 10-bit, and `255` to invalid. A parameter lookup uses key `0x2007` and logs `PARAMID_REC_FORMAT_VIDEO_BIT_DEPTH`; a native command string advertises `MOVREC SetRecFormat` with an 8-bit/10-bit selector. This proves a recording-format configuration concept exists in user space, **not** that the selector reaches the sensor/ISP producer or yields 10-bit pixels.
+- The RTOS diagnostic routine at VA `0x6368CFFC` reads and logs an existing encoder `open_param` structure. Executing the original diagnostic code verified field offsets `+0x50` (`input_image_bit_depth`), `+0x54` (`input_image_compress`), and `+0x58` (`input_image_chroma`). It is a diagnostic reader, not the request builder or IPC sender. It does not prove the values are populated from SSYC, that an OPEN message is sent with them, or that the ISP produces the requested precision.
+- The YC metadata consumer at `0x6368C924..0x6368C976` maps its input byte `+0x36` to a zero/nonzero processing flag and normalizes compression separately. Forty-five original-instruction combinations were reportedly replayed. This still does not identify the exact sample precision, packing, producer configuration, or valid allocation size.
+- A later independent review corrected an earlier interpretation of decoder constants at `0x639F506E`: the compared values are pixel-count thresholds, not proof of 10-bit packed/padded byte sizes. Likewise, the branch at `0x639E953E` is a 64-byte record-copy/pointer-adjustment path, not proof of bypassing an 8-bit pixel-plane copy.
+
+**Implication for Cine422:** 10-bit should remain an open research goal, not be declared impossible. But none of these findings justifies setting a metadata byte, an encoder profile, or a guessed decoder flag and calling it true 10-bit. The immediate 4K 8-bit 4:2:2 work remains the more bounded first milestone. For a genuine 10-bit extension, the missing proof is the actual producer/request builder and OPEN dispatch, the source allocation/capacity and pixel packing, and the link from the user-space recording-depth selector to those producer-side values.
+
+References:
+- [ZV-E10 native 10/12-bit YC initial trace](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/firmware/raw_frame_source/verified_yc/evidence/high-depth-20261030/REPORT.md)
+- [Independent review and material corrections](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/firmware/raw_frame_source/verified_yc/evidence/high-depth-review-20261030/REPORT.md)
