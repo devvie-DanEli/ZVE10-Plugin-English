@@ -150,3 +150,16 @@ The internal VEF selector values 3 and 4 both resolve to the same 11-record tabl
 The VEF::PathManager virtual method at 0x63D04114 passes a dynamic selector read from object+0x14F4 to the selector function. The live writer of that field, and its relationship to camera menu/movie modes, remain unresolved. Static direct selector calls found so far pass 7 and 11; no direct static call with 3 or 4 was identified. Therefore the 3/4 table cannot yet be attributed to the stock 1080p59.94 movie path.
 
 The 11 table records and all selector code/table anchors are now checked by the local read-only validator, including the exact 616-byte table SHA-256. The VEF builder sets strip_width=64 before its compression branch, so even the uncompressed VGA record has that value; it does not establish compressed block size. The builder leaves the YC bit-depth byte untouched. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md) for the full record map and limits.
+
+
+## PathProcessPrms: immediate source of the VEF selector key
+
+PathManager's virtual method at 0x63D04114 obtains a payload pointer from a `VEF::PathProcessPrms` object through vtable +0x08, reads the first u16 of that payload, and stores it into PathManager+0x14F4 before calling the VEF table selector. The concrete wrapper's payload pointer is held at object+0x0C; its virtual +0x14 setter writes that pointer. The validator checks the PathProcessPrms RTTI/vtable/getter/setter, the PathManager read/store instructions, and the PathManager vtable entry. This resolves the immediate selector source, but who populates the payload and how its first-u16 keys map to camera menu movie settings are still unknown. Treat selector IDs 3/4, 7 and 11 as internal keys, not UI mode numbers.
+
+## Selector 11 allocation table
+
+A separate selector-11 branch selects an eight-record table at 0x645B492C. It contains a 1920×1080 row with allocation type 0x3FE and HD resize rows using 0x294. This is a useful new candidate to trace, but its semantic purpose and whether any stock movie mode selects it are unresolved. It is not proof of a 6K readout or a Cine422-compatible allocation.
+
+## Static VEF table inventory
+
+The read-only validator now verifies SHA-256 hashes for all eleven selector-table regions identified in this VEF switch, including the conditional tables selected by arguments in modes 6 and 7 and the generic modes-8-to-10 fallback. This is a bounded inventory of this VEF selector, not a claim that the entire firmware has no additional high-resolution path. The maximum lookup geometry across the inventory is 1920×1080. For the selector-3/4 11-record table and selector-11 eight-record table, all key geometry/type fields are also checked. The table inventory does not reveal which record is active in stock movie recording.
