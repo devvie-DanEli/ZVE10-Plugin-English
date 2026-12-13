@@ -155,6 +155,46 @@ def main() -> int:
     )
     print("  consumer_loop=168 records, increment=0x28 PASS")
 
+    # The selected record index is then passed to the target's 16-byte
+    # ImageSizeInfo/encoder descriptor builder at 0x4376F4. This helper
+    # independently resolves the same full table base.
+    helper_entry = 0x4376F4
+    helper_ldr = 0x437736
+    helper_add = 0x43773A
+    helper_pool = 0x4377C4
+    check_exact(blob, helper_entry,
+                bytes.fromhex("f0 b5 87 b0 07 46 0e 46 15 46 1c 46"),
+                "create_ch record-to-descriptor helper entry")
+    check_exact(blob, helper_ldr, bytes.fromhex("23 4b"), "descriptor helper table LDR")
+    check_exact(blob, helper_add, bytes.fromhex("7b 44"), "descriptor helper ADD PC")
+    helper_literal = u32(blob, helper_pool)
+    # For this Thumb high-register ADD r3,PC, PC is current instruction + 4
+    # (unaligned here); LDR-literal's own pool address is word aligned.
+    helper_target = helper_literal + helper_add + 4
+    if helper_target != table_off:
+        raise ValueError(
+            f"descriptor helper table target mismatch: expected {table_off:#x}, got {helper_target:#x}"
+        )
+    check_exact(blob, 0x437740,
+                bytes.fromhex("03 f1 18 02 1b 8b 23 80"),
+                "descriptor helper copies record width at +0x18")
+    check_exact(blob, 0x437778,
+                bytes.fromhex("28 22 13 4b 7b 44 02 fb"),
+                "descriptor helper indexes the same table by 0x28")
+    helper_calls = (
+        (0x437906, bytes.fromhex("ff f7 f5 fe")),
+        (0x43794C, bytes.fromhex("ff f7 d2 fe")),
+        (0x4379B4, bytes.fromhex("ff f7 9e fe")),
+        (0x437A14, bytes.fromhex("ff f7 6e fe")),
+    )
+    for site, signature in helper_calls:
+        check_exact(blob, site, signature, f"config_create_ch_param call to descriptor helper at {site:#x}")
+    print(
+        f"  descriptor_helper={helper_entry:#x} LDR@{helper_ldr:#x} "
+        f"ADD_PC@{helper_add:#x} target={helper_target:#x} PASS"
+    )
+    print("  selected record index reused by descriptor helper at all four callsites: PASS")
+
     print("create_ch_geometry_and_signatures:")
     create_ch_geometries = {}
     for label, first_index, nrows, expected_geometry in (
