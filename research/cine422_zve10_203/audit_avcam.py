@@ -749,7 +749,7 @@ def main() -> int:
     if u32(blob, va_to_offset(0x64642850)) != 0x64259438:
         raise ValueError("PathProcessPrmAccessor singleton pointer mismatch")
     check_exact(blob, va_to_offset(0x637617F8),
-                bytes.fromhex("4b 03 4a 04 44 7b 58 9b 33 08 60 03 47 70"),
+                bytes.fromhex("03 4b 04 4a 7b 44 9b 58 08 33 03 60 70 47"),
                 "PathProcessPrmAccessor base constructor")
     check_exact(blob, va_to_offset(0x63761854),
                 bytes.fromhex("38 b5 05 46 ff f7 ce ff 04 4c 28 46 04 4b 7c 44 e3 58 08 33 2b 60 00 23"),
