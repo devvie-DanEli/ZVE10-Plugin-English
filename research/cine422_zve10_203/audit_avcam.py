@@ -986,6 +986,39 @@ def main() -> int:
     print("  key 15 -> key 0 (PathProcessIdle) alias: PASS")
     print("  Keys 12-14 share SetPath virtual stub 0x63D03610; this only identifies that vtable slot, not their other behaviors.")
 
+
+    pathprocess_ctor_callsites = (
+        (0, 0x6376108E, "ff f7 21 fe"),
+        (1, 0x637610A4, "ff f7 26 fe"),
+        (2, 0x637610BA, "ff f7 2b fe"),
+        (3, 0x637610D0, "ff f7 30 fe"),
+        (4, 0x637610E6, "ff f7 35 fe"),
+        (5, 0x637610FC, "ff f7 64 fe"),
+        (6, 0x63761112, "ff f7 83 fe"),
+        (7, 0x63761128, "ff f7 88 fe"),
+        (8, 0x6376113E, "ff f7 8d fe"),
+        (9, 0x63761154, "ff f7 92 fe"),
+        (10,0x6376116A, "ff f7 b9 fe"),
+        (11,0x63761180, "ff f7 e0 fe"),
+        (12,0x63761198, "ff f7 f4 fe"),
+        (13,0x637611B8, "ff f7 f4 fe"),
+        (14,0x637611D2, "ff f7 f7 fe"),
+    )
+    for key, callsite, signature in pathprocess_ctor_callsites:
+        check_exact(blob, va_to_offset(callsite), bytes.fromhex(signature),
+                    f"VEF initializer key {key} constructor callsite")
+    check_exact(blob, va_to_offset(0x63760D5C),
+                bytes.fromhex("18 4d 40 26 18 4b 32 46 7d 44 15 4f 68 f1 04 00 eb 58 00 25 29 46 27 61 33 08 23 60"),
+                "PathProcessNoRec primary vtable assignment")
+    check_exact(blob, va_to_offset(0x63760E84),
+                bytes.fromhex("14 4d 4f f4 46 76 14 4b 40 22 7d 44 04 f1 10 00 eb 58 25 00 29 46 25 81 08 33 23 60"),
+                "PathProcessZoom primary vtable assignment")
+    check_exact(blob, va_to_offset(0x63760EE8),
+                bytes.fromhex("14 4d 4f f4 46 76 14 4b 40 22 7d 44 04 f1 10 00 eb 58 25 00 29 46 25 81 08 33 23 60"),
+                "PathProcessCompressScroll primary vtable assignment")
+    print("  VEF initializer constructor callsites keys 0-14: PASS")
+    print("  Non-simple primary vtable stores for keys 4, 9 and 10: PASS")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
