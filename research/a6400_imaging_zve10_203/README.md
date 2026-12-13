@@ -12,8 +12,8 @@
 
 | Track | Exact-target evidence | Current gate |
 |---|---|---|
-| Arrivederci Classic | Upstream AlphaPrism has a ZV-E10 target build with the same `av-cam.bin` SHA-256 as the supplied ZV-E10 2.03 image; upstream reports offline Unicorn 10/10. | No physical ZV-E10 verification. Colour-matrix coefficients are still A6400-fitted and need ZV-E10 calibration. Runtime loader compatibility is not claimed. |
-| Cine422 4K | Six native 4K AVC rows and a structurally matching six-record create-channel candidate reproduce the exact expected hashes in the supplied 2.03 image. | The create-channel consumer relationship and target encoder behaviour are not proven. No patch values are approved. |
+| Arrivederci Classic | Upstream ZV-E10 binary inspected; its SMOD v2 header and five target address literals match the ZV-E10 branch. | The published package also has SABIN/RefAdr/CC-bypass actions; build a reduced curve+B8+WB version first. 2.03 loader path is unqualified, no physical test, and colour fit needs ZV-E10 calibration. |
+| Cine422 4K | Exact-target AVC resolver and create-channel record builder located. The first six 4K entries align across both table families; the first 93 indices were field-compared. | Map request-state → active row indices and validate target encoder acceptance/YC/SSYC handoff. No patch values are approved. |
 | 5.1K→4K OpenGate | ZV-E10 sensor-mode map includes 6000×3376 dual-channel 11-bit readout at 24/25p. | ZV-E10 `SyncRCCalc` / downstream resize equivalence and container metadata hook remain unmapped. |
 | 6K→1080 | ZV-E10 has native 1080p59.94 AVC row, but the sensor-mode inventory has no 6K-class 59.94p profile. | Do not port the A6400 6K→1080p60 route without discovering another valid high-resolution 59.94p input. The separate 24/25p route still needs YC/SSYC/IMOLA tracing. |
 
@@ -52,3 +52,11 @@ A target-specific `SyncRCCalc.cpp` function has been identified at VA `0x6394DCA
 - [Oversampling feasibility and remaining gates](OVERSAMPLING_FEASIBILITY.md)
 
 The next gate is to prove the selector value and follow the generated parameters into the active 4K 24/25p RC0/RC1 horizontal-resizer writes.
+
+
+## Latest Cine422 consumer trace
+
+The create-channel table is no longer only a structural candidate. Helper `0x639FD6F4` reads records from VA `0x63E8EFA4` with a `0x28` stride and copies each record's channel-format fields into an output structure. Its wrapper `0x639FD7CC` enumerates candidate configurations and also invokes the AVC resolver at `0x639FB080`. The AVC resolver selects from VA `0x63E8A620` using a `0x64` stride and stores its chosen record pointer at object offset `+0x7E0`.
+
+The first six create-channel rows and AVC rows align on width/height and mode fields, as do the first 93 records overall. This now confirms the two tables are used in the same encoder-parameter construction path, but the exact selected row for each user recording option is still unresolved. See [the updated Cine422 audit](CINE422_4K_PORT_AUDIT.md).
+
