@@ -1179,6 +1179,81 @@ def main() -> int:
     print("  VEF initializer constructor callsites keys 0-14: PASS")
     print("  Non-simple primary vtable stores for keys 4, 9 and 10: PASS")
 
+
+    print("pathprocessprms_setter_callsite_audit:")
+
+    # PathProcessPrms concrete wrapper: address point 0x645863C8.
+    if u32(blob, va_to_offset(0x645863C4)) != 0x645B490C:
+        raise ValueError("PathProcessPrms RTTI/typeinfo link mismatch")
+    prms_name_ptr = u32(blob, va_to_offset(0x645B490C + 4))
+    prms_name = b"N3VEF15PathProcessPrmsE\\x00"
+    if blob[va_to_offset(prms_name_ptr):va_to_offset(prms_name_ptr)+len(prms_name)] != prms_name:
+        raise ValueError("PathProcessPrms RTTI name mismatch")
+    if u32(blob, va_to_offset(0x645863D0)) != 0x63D04261:
+        raise ValueError("PathProcessPrms getter (+0x08) vtable entry mismatch")
+    if u32(blob, va_to_offset(0x645863D4)) != 0x63D04269:
+        raise ValueError("PathProcessPrms masked getter (+0x0c) vtable entry mismatch")
+    if u32(blob, va_to_offset(0x645863DC)) != 0x63D04265:
+        raise ValueError("PathProcessPrms setter (+0x14) vtable entry mismatch")
+    check_exact(blob, va_to_offset(0x63D04260), bytes.fromhex("c0 68 70 47"),
+                "PathProcessPrms raw getter")
+    check_exact(blob, va_to_offset(0x63D04264), bytes.fromhex("c1 60 70 47"),
+                "PathProcessPrms pointer/value setter")
+    check_exact(blob, va_to_offset(0x63D04268), bytes.fromhex("c0 68 00 f4 7f 40 70 47"),
+                "PathProcessPrms masked state getter")
+    check_exact(blob, va_to_offset(0x6375FC60), bytes.fromhex("02 4b 03 4a 7b 44 98 58 70 47"),
+                "PathProcessPrms +0x5c global-object getter")
+
+    # Each command's own RTTI/vtable identifies the Connect/Disconnect owner.
+    # The command methods then invoke the PathProcessPrms-shaped +0x54/+0x5c/
+    # +0x0c/+0x14 slot sequence on their incoming parameter object.
+    setter_command_rows = (
+        (0x645869C0, 0x645B5D58, 0x645869DC, 0x63763CDD,
+         0x63F5A24F, "N3VEF26SystemCmdPinRequestConnectE"),
+        (0x645869E0, 0x645B5D64, 0x645869FC, 0x63763DED,
+         0x63F5A272, "N3VEF29SystemCmdPinRequestDisconnectE"),
+        (0x6458F228, 0x645EAF30, 0x6458F244, 0x63ABE0E1,
+         0x63FD9A6B, "N15NS_SCALAR_INFRA26SystemCmdPinRequestConnectE"),
+        (0x6458F248, 0x645EAF3C, 0x6458F264, 0x63ABE205,
+         0x63FD9B3C, "N15NS_SCALAR_INFRA29SystemCmdPinRequestDisconnectE"),
+    )
+    for header, typeinfo, method_slot, method_ptr, name_ptr, rtti_name in setter_command_rows:
+        if u32(blob, va_to_offset(header + 4)) != typeinfo:
+            raise ValueError(f"{rtti_name} typeinfo link mismatch")
+        if u32(blob, va_to_offset(method_slot)) != method_ptr:
+            raise ValueError(f"{rtti_name} command method vtable entry mismatch")
+        if u32(blob, va_to_offset(typeinfo + 4)) != name_ptr:
+            raise ValueError(f"{rtti_name} name pointer mismatch")
+        expected_name = rtti_name.encode("ascii") + b"\\x00"
+        actual_name = blob[va_to_offset(name_ptr):va_to_offset(name_ptr)+len(expected_name)]
+        if actual_name != expected_name:
+            raise ValueError(f"{rtti_name} RTTI name mismatch: {actual_name!r}")
+
+    # The exact success-branch instruction sequence loads r1=1, calls +0x5c,
+    # reads the +0x0c masked value, then calls the +0x14 setter. It is present
+    # at these four and only these four locations in the pinned firmware.
+    setter_sequence = bytes.fromhex(
+        "01 21 db 6d 20 46 98 47 23 68 20 46 db 68 98 47 "
+        "23 68 5b 69 05 46 20 46 98 47"
+    )
+    expected_setter_sites = [
+        va_to_offset(0x63763D26),
+        va_to_offset(0x63763E36),
+        va_to_offset(0x63ABE12E),
+        va_to_offset(0x63ABE252),
+    ]
+    actual_setter_sites = all_offsets(blob, setter_sequence)
+    if actual_setter_sites != expected_setter_sites:
+        raise ValueError(
+            "PathProcessPrms-shaped Connect/Disconnect setter sequence locations changed: "
+            f"expected {[hex(x) for x in expected_setter_sites]}, "
+            f"got {[hex(x) for x in actual_setter_sites]}"
+        )
+    print("  PathProcessPrms getter/setter vtable and function bodies: PASS")
+    print("  VEF and NS_SCALAR_INFRA Connect/Disconnect RTTI/vtables: PASS")
+    print("  Four matching setter call sequences (r1=1) and no other exact matches: PASS")
+    print("  These calls are command-state updates; the initial movie-mode payload producer remains unresolved.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
