@@ -639,3 +639,15 @@ Source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/
 
 
 
+
+
+## 7. VEF command and PathProcess parameter flow
+
+The follow-up trace in [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md) distinguishes `PathProcessPrmAccessor` from `PathProcessPrms`, verifies the accessor singleton/initializer and the `VefPathCmdSetPath` constructor/registration path, and maps the additional `PathProcessPrms` metadata methods invoked by the SetPath adapter.
+
+Important distinctions:
+- `0x63761854` is the `PathProcessPrmAccessor` constructor; `0x63761828` is the `PathProcessPrms` destructor. The `PathProcessPrms` constructor is still not located.
+- `0x6375E9F0` is the `VefPathCmdSetPath` constructor; `0x63D01D40` is its deleting-destructor wrapper.
+- The SetPath handler passes its incoming `PathProcessPrms` argument to adapter `0x63D01E14`, which queries additional virtual methods on that object. The setter caller for `PathProcessPrms.this+0x0c` and the runtime value of the payload's first `u16` remain unresolved.
+
+The validator now checks the new RTTI, vtable, initializer, constructor, registration and adapter anchors. End-to-end validator execution is still pending.
