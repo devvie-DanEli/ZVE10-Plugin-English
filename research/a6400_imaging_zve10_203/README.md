@@ -46,7 +46,7 @@ All current work is offline. No camera connection, RAM write, firmware write, re
 
 ## Latest oversampling trace
 
-A target-specific `SyncRCCalc.cpp` function has been identified at VA `0x6394DCAC`, called from an `RC_Updt` routine. Its seven-case aspect table maps selector 1 to 16:9 and selector 3 to 3:2. An analogous ZV-E10 redirect is now documented as a **conditional one-byte candidate**, not a validated patch:
+A target-specific `SyncRCCalc.cpp` function has been identified at VA `0x6394DCAC`, called from an `RC_Updt` routine. Raw TBB byte extraction confirms the A6400-equivalent order: selector 0 maps to 16:9 and selector 2 maps to 3:2. An analogous ZV-E10 redirect is now documented as a **conditional one-byte candidate**, not a validated patch:
 
 - [SyncRCCalc 3:2 candidate trace](SYNCRC_3TO2_CANDIDATE.md)
 - [Oversampling feasibility and remaining gates](OVERSAMPLING_FEASIBILITY.md)
