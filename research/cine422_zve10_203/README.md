@@ -163,3 +163,13 @@ A separate selector-11 branch selects an eight-record table at 0x645B492C. It co
 ## Static VEF table inventory
 
 The read-only validator now verifies SHA-256 hashes for all eleven selector-table regions identified in this VEF switch, including the conditional tables selected by arguments in modes 6 and 7 and the generic modes-8-to-10 fallback. This is a bounded inventory of this VEF selector, not a claim that the entire firmware has no additional high-resolution path. The maximum lookup geometry across the inventory is 1920×1080. For the selector-3/4 11-record table and selector-11 eight-record table, all key geometry/type fields are also checked. The table inventory does not reveal which record is active in stock movie recording.
+
+
+## VEF SetPath command now traced into PathManager
+
+The selector key has a caller chain, not just a setter/getter:
+- RTTI identifies `VEF::VefPathCmdSetPath`; its vtable method at 0x6375E568 invokes wrapper 0x63D01E14.
+- That wrapper dispatches PathManager vtable +0x18 (0x63D04114), passing through the PathProcessPrms-style argument.
+- PathManager calls the argument's virtual +0x08 getter, reads the first u16 of its payload, stores the key at `this+0x14F4`, uses it to select a PathProcess object, and passes it to VEF selector 0x63761E68.
+
+This narrows the selector values to internal VEF PathProcess selection keys. It does not turn selectors 3/4/7/11 into movie-menu setting numbers. The payload's producer/populator and mapping to stock movie recording remain unresolved. The validator now checks the command RTTI/vtable/method, wrapper dispatch, PathManager vtable and selector call chain against the uploaded firmware. The full script has not yet been executed end-to-end.
