@@ -120,3 +120,48 @@ For the first standalone ZV-E10 Classic build, the lower-scope option is:
 - Do not add the A6400 Live selector hooks.
 
 This is a build plan, not a deployable package. It still needs an exact-target reproducible build, an independently rerun emulator suite with the ZV-E10 page map, runtime preflight of the B8/WB contents, and confirmation of the 2.03 loader. The ARRI B8 fit and repeated WB matrix are still A6400-derived and need ZV-E10 calibration before a camera-quality claim.
+
+
+## 8. Reduced-build source audit (additional reproducibility checks)
+
+A direct source inspection of AlphaPrism's current `arrivederci.c`, `make_data.py`, and `build_v3_wsl.sh` found:
+
+1. The `TARGET_ZVE10` address branch defines the gamma, B8, WB, CC-tuning, and RefAdr addresses, but **does not define `ARRI_NO_SABIN`**. By contrast, the other curve-only target branches explicitly define it.
+2. `sync_sabin()` has an early compile-time `#ifdef ARRI_NO_SABIN` branch that returns `'n'` without opening paths or issuing bind-mount syscalls.
+3. `make_data.py` already accepts `--from-v5-mod --zve10 --no-sabin --no-refadr`. This emits the target stock B8/WB arrays plus the old v5 ARRI B8/WB arrays, while omitting embedded SABIN data and the RefAdr table.
+4. The existing `build_v3_wsl.sh` target list does **not** include `zve10`; therefore the data-generation route exists, but the published one-command build script cannot select the ZV-E10 target today.
+
+The reduced source/data configuration is consequently:
+
+```sh
+python3 mods/arri_isp/arrivederci/make_data.py \
+  /tmp/arrivederci-zve10/arrivederci_data.h \
+  --from-v5-mod --zve10 --no-sabin --no-refadr
+
+# Compile the copied source beside the generated header:
+arm-linux-gnueabi-gcc -mthumb -mcpu=cortex-a5 -mfloat-abi=softfp \
+  -Os -ffreestanding -fno-builtin -nostdlib -nostartfiles \
+  -fno-stack-protector -fomit-frame-pointer -Wall -Wextra -Werror \
+  -fpie -fvisibility=hidden -DTARGET_ZVE10=1 -DARRI_NO_SABIN=1 \
+  -I/tmp/arrivederci-zve10 -c \
+  /tmp/arrivederci-zve10/arrivederci.c \
+  -o /tmp/arrivederci-zve10/arrivederci.o
+```
+
+The object then still needs the repository's Mod Loader v2 linker script and packer, relocation inspection, and a target-specific Unicorn harness. These commands are a **source-derived build recipe**, not a successful compile or a generated `.mod` package.
+
+### Required test-harness correction
+
+The upstream `test_mod_v2_unicorn.py` currently identifies A6400, A6400A, A7M3 and A6400 8.2.5.7 builds, then treats any other image as the default A6400 target. It does not have a ZV-E10 address branch or a third white-balance matrix assertion. It is therefore **not safe to run unchanged** on a ZV-E10 build: it would map A6400 pages and omit the second matrix write.
+
+A ZV-E10-specific harness must recognize the `0x03EA7A18` gamma literal, map gamma page `0x03EA7000` and the shared B8/WB page `0x044B6000`, and separately verify both ranges:
+- B8: `0x044B6F96`, 18 bytes;
+- WB: `0x044B6138`, 54 bytes.
+
+The two matrices share one 4 KiB page, but `arri_life()` performs two independent `swap()` calls. Test ON/OFF, legacy recognition, repeated ON/OFF, foreign B8, foreign WB, foreign gamma, and preservation of every byte outside those three data ranges. Also assert that the reduced build maps no CC-tuning or RefAdr page and performs no SABIN file/mount syscalls.
+
+### Build and calibration decision
+
+The reduced build must not silently imply that the A6400-fitted matrix is colour-calibrated for the ZV-E10. The gamma-only action can be evaluated independently; B8 and WB writes should remain gated on exact-target runtime stock-value confirmation and ZV-E10 colour calibration. The ZV-E10 2.03 runtime loader also remains unqualified because the available package notes identify a 2.02 loader profile and a differing 2.03 `libObj.so`.
+
+**Environment boundary for this research pass:** the available analysis runtime has Clang and `ld.lld`, but not `arm-linux-gnueabi-gcc`, `arm-none-eabi-gcc`, or the Python `unicorn` module. No compile, Mod Loader v2 pack, or Unicorn execution is claimed here. The source-level gates above are documented so the correct harness/build can be run in an environment with those dependencies, rather than presenting an untested binary.
