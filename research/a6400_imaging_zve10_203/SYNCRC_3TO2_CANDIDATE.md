@@ -249,3 +249,49 @@ The next offline target is the `RcDriver` setup/update path that invokes the `Rc
 After the static object path is narrowed, camera-side **read-only** observation will be needed to confirm the live aspect selector and geometry/pointer values during 4K24 and 4K25. That test is not yet needed now.
 
 **Current decision:** this correction identifies the real `RcResizeCalc` register-calculation methods and removes a false validator-to-register-writer link. It does not close the `SyncRCCalc` → `RcResizeCalc` handoff, prove the target RC0/RC1 geometry, or validate a recording. The one-byte TBB edit remains candidate-only and must not be deployed.
+
+
+## 13. RcDriver sequence-controller call sites (static, exact target)
+
+A further disassembly pass followed the resize sequence controller routines in the same ZV-E10 2.03 image. The source-unit string `src/RcDriver.cpp` resolves at VA `0x63FD2DBB`; the diagnostic string `ResizeCalcSeqCt` resolves at `0x63FD3519`, and its six PC-relative references fall inside the routine region beginning at `0x63A3DD30).
+
+### 13.1 The driver does reach the calculator-shaped virtual slot
+
+Inside the `ResizeCalcSeqCt` path:
+
+1. It obtains the RC object manager through `0x63A4A6B4).
+2. It calls `0x63DC4BE6` with the manager and a caller-supplied key/reference. That helper walks the manager's linked list beginning at `[manager+0x0C]), compares each node's `[node+0x88]` field to the key, and returns the matching node or null.
+3. The driver treats the returned node as a polymorphic object: its first word is loaded as the vtable pointer.
+4. On the fallback path at `0x63A3DFAC`, it loads function pointer `[vtable+0x28]` and calls it with `BLX`. The returned pointer is then used in the subsequent resize-sequence setup.
+
+The same driver file has `InitHSeqCt` references at `0x63A3E798` / `0x63A3E7FC` and `InitVSeqCt` references at `0x63A3E8F0` / `0x63A3E954`. Those routines also retrieve manager nodes using `0x63DC4BE6`, then dispatch through vtable offsets `+0x20` and `+0x2C` (call sites `0x63A3E856` / `0x63A3E860` and `0x63A3E9AE` / `0x63A3E9BC`).
+
+### 13.2 Relationship to the RcResizeCalc vtable
+
+The exact-target `RcResizeCalc` vtable at `0x6458D7E8` has:
+- slot `+0x28` → Thumb pointer `0x63A47385`, `CalcRegisterRc`;
+- slot `+0x2C` → Thumb pointer `0x63A46FD1`, `CalcRegisterSrc`.
+
+This slot-level agreement is consistent with the `ResizeCalcSeqCt` driver path invoking the RC-side calculator and the `InitHSeqCt` / `InitVSeqCt` paths invoking the source-side calculator. It is stronger than simply observing that the class and driver both exist in the same firmware.
+
+**Limit:** this does not yet prove the live vtable address of the objects returned by `0x63DC4BE6`. Static scanning did not find a direct absolute reference or ordinary 16-bit LDR/ADD PC-relative reference to the `RcResizeCalc` vtable address point. The manager lookup establishes that these are polymorphic RC sequence objects, but dynamic class identity is not closed. A different subclass could expose compatible slots.
+
+### 13.3 Descriptor/service path is still an adapter boundary
+
+Before the `+0x28` virtual call, the driver can call `0x63DC1A82` with the sequence node and an intermediate descriptor object. That helper reads the node's `+0x118` service/owner pointer and calls `0x63A43954` to resolve or obtain an associated object. The returned pointer is then passed through the RC resize setup.
+
+This provides a concrete adapter/lookup boundary between the driver sequence object and its resize inputs, but the exact returned-object type and its field mapping still need to be proven. In particular, it does not eliminate the pointer-layout discrepancy in Section 12.3: the inline `SyncRCCalc` output geometry at `+0xD0` has not yet been mapped to the pointer-based descriptor consumed by `RcResizeCalc`.
+
+### 13.4 Camera-side test gate
+
+A camera-side observation will be useful only after we have a bounded, read-only capture script. The eventual comparison should capture stock 4K24 and 4K25 separately and record:
+
+- the live aspect selector loaded by `SyncRCCalc` from `[[context+0x0C]+0x80]`;
+- the runtime output pointer supplied to `SyncRCCalc`, including its `+0xD0) geometry data;
+- the sequence object vtable pointer and the arguments/descriptors at the `ResizeCalcSeqCt` and `InitHSeqCt` / `InitVSeqCt` dispatch points;
+- the resulting RC0/RC1 horizontal-resizer state, with particular attention to crop start, horizontal step, stripe origin, and seam;
+- the stock MP4 track-header/display dimensions for the corresponding recording.
+
+That capture should be read-only: no writes to memory, files, settings, firmware, or the SD card, and no candidate table byte should be changed. **No camera-side test is required at this point**; the offline driver/object trace can be pushed further first. The runtime capture becomes necessary before claiming the selector's active value or approving the 3:2 redirect.
+
+**Current decision:** the RC driver call sites now align with the `RcResizeCalc` calculator slots, but the dynamic vtable identity and descriptor bridge remain unproven. The one-byte `0x0A → 0x04` TBB edit remains a static candidate only.
