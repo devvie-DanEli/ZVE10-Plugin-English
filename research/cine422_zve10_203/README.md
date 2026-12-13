@@ -205,7 +205,7 @@ This directly connects the PathProcessPrms key to the previously identified clas
 
 ## VEF command flow and PathProcess parameter classes
 
-The SetPath command's construction and adapter path are now traced separately from the PathManager payload lookup. The research distinguishes the `PathProcessPrmAccessor` singleton from the `PathProcessPrms` parameter wrapper, identifies the actual `VefPathCmdSetPath` constructor and registration call, and maps the additional `PathProcessPrms` metadata vtable methods used by its handler. The setter caller for `PathProcessPrms.this+0x0c` and the user-facing movie-mode mapping remain open. See [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md) and the new checks in `audit_avcam.py`.
+The SetPath command's construction and adapter path are now traced separately from the PathManager payload lookup. The research distinguishes the `PathProcessPrmAccessor` singleton from the `PathProcessPrms` parameter wrapper, identifies the actual `VefPathCmdSetPath` constructor and registration call, and maps the additional `PathProcessPrms` metadata vtable methods used by its handler. The first setter calls are now classified: four Connect/Disconnect handlers in the VEF and NS_SCALAR_INFRA namespaces write the literal `1` into the wrapper field as a state-transition step. They are not the original producer of a usable mode payload. That producer and the user-facing movie-mode mapping remain open. See [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md), [VEF_SETTER_CALLSITE_TRACE.md](VEF_SETTER_CALLSITE_TRACE.md), and the checks in `audit_avcam.py`.
 
 This narrows the command-flow investigation but does not change the 1080p60 conclusion: encoder row 10 exists, but stock 59.94-fps receiver profiles do not show the full-width 6K-class active geometry. No deployable 1080p60 patch is claimed.
 
@@ -215,4 +215,11 @@ The newly added VEF byte/vtable assertions were independently executed against t
 
 ## Concrete PathProcessPrms constructor recovered
 
-The concrete `VEF::PathProcessPrms` constructor is `0x63761AE0`, distinct from the accessor constructor and destructor previously nearby. Its VEF initializer constructs six instances in an array with `0x2F8)-byte stride. The new read-only checks cover the base/concrete RTTI and vtables, constructor call, six-count loop and stride. This resolves the constructor gap but not the setter caller or the runtime payload-to-recording-mode mapping. Details: [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md).
+The concrete `VEF::PathProcessPrms` constructor is `0x63761AE0`, distinct from the accessor constructor and destructor previously nearby. Its VEF initializer constructs six instances in an array with `0x2F8-byte stride. The new read-only checks cover the base/concrete RTTI and vtables, constructor call, six-count loop and stride. This resolves the constructor gap but not the setter caller or the runtime payload-to-recording-mode mapping. Details: [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md).
+
+
+## PathProcessPrms setter callsites classified
+
+The exact firmware audit identifies four matching Connect/Disconnect call sequences that invoke the PathProcessPrms-shaped vtable slots and store literal `1` through the setter. Their owning command RTTI/vtables and all four byte sequences are now guarded by the read-only validator. These are command-state update paths, not the producer of the mode payload whose first `u16` PathManager reads.
+
+The original payload initializer and its mapping to the stock movie-recording options remain unresolved. Full details: [VEF_SETTER_CALLSITE_TRACE.md](VEF_SETTER_CALLSITE_TRACE.md).
