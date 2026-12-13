@@ -1,6 +1,6 @@
 # Arrivederci Classic — ZV-E10 2.03 target audit
 
-**Status: target-specific offline build exists upstream; physical ZV-E10 behaviour is not verified.** This is the classic ARRI tone-curve + matrix path, not the A6400-only Live-View preset selector.
+**Status: target-specific offline binary inspected; its address branch is confirmed, but the full package includes additional SABIN/3D-LUT actions and the ZV-E10 2.03 loader path is not qualified.** The safer first milestone is a reduced ARRI Classic curve + matrix build. Physical ZV-E10 behaviour is not verified.
 
 ## 1. Exact target match
 
@@ -90,3 +90,33 @@ This confirms that the target address resolves to a plausible populated 96-point
 The static firmware bytes at `COLOR_PA`, `COLOR_WB_PA`, `CC_TUNING_PA`, and `REFADR0_PA` are zero in this file. These appear to be runtime/BSS data locations; static-file zeros are not substitutes for live RAM stock-value readback. The stock B8/WB coefficient arrays in the upstream source therefore remain source-derived until they are checked against the exact runtime initialization path.
 
 **No FNV value has been inferred from this check.** The SHA-256 above is the measured identity of the 384-byte curve block only.
+
+
+## 7. Packaged ZV-E10 binary inspection and scope reduction
+
+The upstream `mods/zv_e10_202/Arrivederci.mod` binary was retrieved and its SMOD v2 header and target literals were inspected independently:
+
+- File size: 129,728 bytes; upstream manifest SHA-256: `c495480b008583bab7ff036c7851aca2a4b4ff77c856d3d4ea4e3d721652cbc7`.
+- Header: SMOD magic `0x444F4D53`, version 2, code size 129,660 bytes, BSS 0, lifecycle ON/OFF entries both at Thumb offset 1, and zero code hooks.
+- The compiled code contains the five ZV-E10 physical-address literals at file offsets `0x300..0x310`: Gamma `0x03EA7A18`, B8 `0x044B6F96`, WB interpolation `0x044B6138`, RefAdr[0] `0x0451C6D1`, and CC tuning `0x044B5F5E`. The A6400 Gamma/B8 addresses are absent from those target literals.
+
+This confirms that the upstream artifact is genuinely compiled with the ZV-E10 address branch; it is not simply the generic A6400 binary renamed. The upstream README's 10/10 offline Unicorn result remains an upstream-reported result. I have not independently reproduced the full test suite, and it is not a physical-camera result.
+
+### Runtime qualification remains separate
+
+The upstream package notes say the package set was built for ZV-E10 firmware 2.02. They also record that the matching `av-cam.bin` digest is the 2.03 image, but the 2.03 `libObj.so` differs from the 2.02 file required by the checked loader verifier. A reported 2.03 run used the 2.02 loader, but the clip, raw probe output, and loader identity are unavailable. The upstream evidence therefore leaves the 2.03 loader port unqualified. This does **not** prove that Arrivederci's lifecycle code itself is incompatible; it means the combined 2.03 loader/runtime path has not been established.
+
+There is also a build reproducibility gap: the checked-in `build_v3_wsl.sh` does not currently expose a `zve10` target, even though `make_data.py` accepts `--from-v5-mod --zve10` and the published binary contains the corresponding addresses. The upstream package is inspectable, but its one-command target build recipe is not present in that script.
+
+### Reduced first-build target
+
+The published ZV-E10 source branch does more than the requested Classic tone curve + matrix: it does not define `ARRI_NO_SABIN`, and its generated data includes SABIN tables and RefAdr data. With those features compiled in, lifecycle ON/OFF also manages six `/usr/sabin` bind mounts, a RefAdr LUT area, and a CC-tuning bypass word.
+
+For the first standalone ZV-E10 Classic build, the lower-scope option is:
+
+- Keep the 96-word gamma swap, 9-word B8 matrix swap, and 27-word white-balance interpolation matrix swap.
+- Compile with `-DARRI_NO_SABIN=1` and generate data with `--no-sabin --no-refadr`, so the first build does not bind SABIN files or touch the RefAdr/CC-bypass targets.
+- Keep the exact stock/ARRI/legacy comparisons and byte-preserving OFF behavior from the source.
+- Do not add the A6400 Live selector hooks.
+
+This is a build plan, not a deployable package. It still needs an exact-target reproducible build, an independently rerun emulator suite with the ZV-E10 page map, runtime preflight of the B8/WB contents, and confirmation of the 2.03 loader. The ARRI B8 fit and repeated WB matrix are still A6400-derived and need ZV-E10 calibration before a camera-quality claim.
