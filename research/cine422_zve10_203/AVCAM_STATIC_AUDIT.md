@@ -651,3 +651,14 @@ Important distinctions:
 - The SetPath handler passes its incoming `PathProcessPrms` argument to adapter `0x63D01E14`, which queries additional virtual methods on that object. The setter caller for `PathProcessPrms.this+0x0c` and the runtime value of the payload's first `u16` remain unresolved.
 
 The validator now checks the new RTTI, vtable, initializer, constructor, registration and adapter anchors. The added VEF-specific byte/vtable assertions were independently executed against the pinned 2.03 image and passed; end-to-end validator execution is still pending.
+
+
+## 8. Concrete PathProcessPrms constructor and array owner
+
+The VEF parameter wrapper's concrete constructor is now mapped:
+- `0x63761AE0` installs the `PathProcessPrms` vtable at address point `0x645863C8` after setting up the `PathProcessPrmsIf` base vtable.
+- The base interface RTTI/vtable is `0x645B48E4` / `0x64586318`; the concrete wrapper RTTI/vtable is `0x645B490C` / `0x645863C8`.
+- VEF helper `0x63760FE4` constructs six wrappers in an array beginning at context+0x08, using a `0x2F8`-byte stride. The top-level VEF initializer at `0x63761068` calls this helper.
+- `0x63761828` remains the destructor; `0x63761854` remains the separate accessor constructor.
+
+The new validator assertions check both RTTI/vtable chains, the constructor's base/concrete vptr setup, the six-iteration loop, constructor call and array stride. These checks were manually executed against the pinned firmware image and passed. They do not identify the caller that fills `PathProcessPrms.this+0x0c`, nor which of the six instances corresponds to a stock movie-recording mode. The full validator has not yet been run end-to-end.
