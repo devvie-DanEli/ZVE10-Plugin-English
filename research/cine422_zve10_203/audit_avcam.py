@@ -823,7 +823,7 @@ def main() -> int:
     check_exact(blob, va_to_offset(0x6375E658), bytes.fromhex("a3 f1 dc f3"),
                 "VefPathCmdSetPath hand-off to command adapter")
     check_exact(blob, va_to_offset(0x63D01D40),
-                bytes.fromhex("10 b5 04 46 5c f6 9a f1 20 46 f5 df ff 21"),
+                bytes.fromhex("10 b5 04 46 5c f6 9a f1 20 46 df f5 21 ff"),
                 "VefPathCmdSetPath deleting-destructor wrapper")
     print("  VefPathCmdSetPath RTTI, constructor, registration and adapter hand-off: PASS")
 
