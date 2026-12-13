@@ -29,7 +29,7 @@ The `PathProcessPrms` vtable confirms:
 
 This is the concrete getter/setter used by the previously traced `PathManager` path. The PathManager SetPath handler obtains the payload through the input object's virtual `+0x08`, reads the first `u16` of that payload, and uses it as an index into its static process-object table at `0x645B4898`.
 
-The same class has additional vtable methods which the `VefPathCmdSetPath` adapter calls:
+The SetPath handler/adapter path also consumes additional `PathProcessPrms` vtable methods:
 - `+0x54` → `0x63D0423A`: clears the byte at `this+0x24a`.
 - `+0x58` → `0x63761CD4`, reached through the tail branch at `0x63D04654`; this is a short PC-relative address-return stub.
 - `+0x5c` → `0x6375FC60`, reached through the tail branch at `0x63D04650`.
