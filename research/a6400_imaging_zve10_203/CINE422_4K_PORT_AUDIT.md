@@ -213,3 +213,31 @@ What its retained evidence supports:
 References:
 - [ZV-E10 native 10/12-bit YC initial trace](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/firmware/raw_frame_source/verified_yc/evidence/high-depth-20261030/REPORT.md)
 - [Independent review and material corrections](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/firmware/raw_frame_source/verified_yc/evidence/high-depth-review-20261030/REPORT.md)
+
+
+## 11. Exact-image qualification of the cross-workstream RTOS evidence
+
+The upstream high-depth YC evidence bundle includes an input-binary manifest. Its RTOS `av-cam.bin` entry is:
+
+- Size: `17,289,388` bytes
+- MD5: `cdcae9d4fdbf66a33704a4c7564e346d`
+- SHA-256: `bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa`
+
+These values match the exact target image pinned in this audit (including the full SHA-256 and size). Therefore the RTOS code addresses and instruction-level findings cited in Sections 10 and below are qualified against the same `av-cam.bin`, not merely a similarly named firmware family. The upstream report's Linux `libObj.so` / `libBizFw.so` inputs are separate binaries from its `camera_2025` dump and are **not** hash-qualified as the user's ZV-E10 2.03 user-space environment. Do not transfer its Linux property/configuration behavior without matching those libraries independently.
+
+### 11.1 What the matching RTOS image adds to the producer trace
+
+The same-image YC source-recovery notes describe a real VDF/SDS producer path:
+
+- VDF initialization at `0x63744F30` copies pin registrations from `0x63E4423C`; type-0 output registrations include source indices 0–3.
+- The inlined `out_pin0_send` path in `VDF::SystemCmdSysv::Execute` builds YC metadata via `0x6374AE88`, shares the YC allocation through the VDF ownership manager (`0x63748BEC` → DMM share wrapper `0x6371F60C`), then sends an SDS handle through the registered output pin.
+- The metadata builder reads per-slot unit type/handle and common offset fields from a native YUVInfo structure, while geometry is taken from a separate table. Its offline initialization fixtures include 3840×2160 records, but those are explicitly **initial data**, not proof of active recording geometry or a live encoder input.
+- The SSYC ImageSizeInfo metadata has a YcBitDepth byte at +0x36. The separately analysed consumer at `0x6368C924..0x6368C976` reduces that byte to a zero/nonzero processing flag. That behavior is not a chroma-subsampling selector and does not establish the meaning of the byte as an 8/10-bit enum.
+
+This is a useful exact-image map of a real YC metadata and allocation-sharing path. It is **not yet the missing Cine422 encoder-input bridge**: the evidence does not show that these VDF pin registrations feed the movie encoder's `open_param`, nor does it prove the source pixel layout is 4:2:2. The 4K dimensions in initialization records and the existence of a YC metadata path must not be used as substitutes for runtime producer configuration or actual sample-layout evidence.
+
+### 11.2 Revised next static target
+
+Keep the immediate milestone at 4K 8-bit 4:2:2. The next high-value trace is to identify the exact producer/request-builder that populates encoder `open_param` fields `+0x50/+0x54/+0x58`, then establish whether its source is the VDF/SDS path above or a separate movie-recording path. Follow the assignments and IPC sender, not just the diagnostic reader at `0x6368CFFC`. In parallel, trace the source allocation and chroma/plane layout far enough to distinguish genuine 4:2:2 input from a 4:2:0 or 8-bit conversion path.
+
+No camera test is requested by this finding. No firmware, RAM, settings, or SD-card changes are authorized or implied.
