@@ -559,6 +559,26 @@ def main() -> int:
         print(f"  {label}: {va:#010x} signature=PASS")
     print("  This maps the vtable owner/call targets only; it does not link this key-0x11 payload to out_pin0_send.")
 
+
+    print("actual_out_pin0_send_producer_path:")
+    producer_sites = (
+        (0x6374C55A, bytes.fromhex("7a 44 40 f2 43 63 13 f1 72 f4"), "SystemCmdSysv out_pin0_send source label"),
+        (0x6374C576, bytes.fromhex("df b9 4f f0 3c 09 39 46 4a 46 e4 a8 9c f3 a6 ea"), "out_pin0_send entry block"),
+        (0x6374C58C, bytes.fromhex("fe f7 7c fc"), "out_pin0_send ImageSizeInfo slot-1 serializer call"),
+        (0x6374C5B6, bytes.fromhex("fe f7 67 fc"), "out_pin0_send second ImageSizeInfo serializer call"),
+        (0x6374C5BA, bytes.fromhex("fc f7 0b fa 01 68 00 22 3b 89 90 46 00 92 7a 68 d1 f8 00 c0"), "out_pin0_send ownership-manager share sequence"),
+        (0x6374C5E6, bytes.fromhex("b8 47 2a 49 0d f5 a7 60"), "out_pin0_send pin-send dispatch"),
+        (0x6374C8C6, bytes.fromhex("fe f7 df fa"), "out_pin0_send slot-2 serializer call"),
+        (0x6374C922, bytes.fromhex("b8 47 d1 a8 d2 f7 bb fd"), "out_pin0_send second registration send"),
+        (0x6374AE88, bytes.fromhex("70 b5 0b 78 03 70"), "ImageSizeInfo serializer entry"),
+        (0x63CE259A, bytes.fromhex("10 b5 04 46 ff f7 e7 ff"), "native property accessor helper"),
+    )
+    for va, signature, label in producer_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+    print("  Producer is inline in SystemCmdSysv::Execute; 0x6374C55A is a source label, not a function entry.")
+    print("  The +0xB80/+0xB88/+0xB90 property builders are separate VDF input-command paths.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
