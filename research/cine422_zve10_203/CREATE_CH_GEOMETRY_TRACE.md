@@ -89,6 +89,51 @@ The concatenated six signature fields hash to
 For the HD full records 10–14, SHA-256 is
 `bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be`.
 
+## Record-to-descriptor builder: confirmed second consumer
+
+The table lookup does not stop after identifying a matching row. The selected record index is passed to a second helper at file offset `0x004376F4` (`config_create_ch_param` calls it from four branches at `0x00437906`, `0x0043794C`, `0x004379B4`, and `0x00437A14`).
+
+The helper independently resolves the same full table base:
+- LDR at `0x00437736` reads the literal at `0x004377C4`, value `0x00491866`.
+- ADD r3,PC at `0x0043773A` uses Thumb PC = instruction address + 4, `0x0043773E`.
+- The result is `0x00491866 + 0x0043773E = 0x008C8FA4`, the same full create-channel table base.
+- It multiplies the selected index by `0x28`, then reads geometry at full-record offset `+0x18).
+
+This matters because the index found by `config_create_ch_param` is reused to build the next 16-byte descriptor from that exact full record. It is not merely a diagnostic lookup.
+
+### Fields used to construct the 16-byte descriptor
+
+The helper receives:
+- the incoming parameter object in `r6`;
+- the selected create-channel record index in `r5`;
+- the output descriptor in `r4`.
+
+Its geometry-selection logic is directly visible:
+- When incoming parameter field `+0x14` is 5, 6, or 7, it takes width and height from the selected record's `+0x18/+0x1A`. If incoming field `+0x1C` is nonzero, it doubles the selected height.
+- Otherwise, when incoming field `+0x20` is in 6–9, it supplies 1920×1080.
+- For the other values in that branch, it supplies 3840×2160.
+
+The semantic names for those incoming selector fields are not yet recovered, so the numeric ranges above are code facts, not guessed mode labels.
+
+After geometry, the helper copies raw bytes from the selected record into the descriptor:
+- record `+0x1C..+0x1F` → descriptor `+0x04..+0x07`;
+- record `+0x20..+0x21` → descriptor `+0x08..+0x09`;
+- descriptor `+0x0A` is set to zero;
+- record `+0x23..+0x25` → descriptor `+0x0B..+0x0D`;
+- descriptor `+0x0E) is set to zero. The caller zero-initializes the 16-byte output block before calling this helper.
+
+For example, with the table-derived geometry branch and no height doubling, the six native 4K records produce the same raw descriptor:
+
+`00 0F 70 08 00 01 01 03 05 07 00 01 00 00 00 00`
+
+The five 1080p records 10–14 produce:
+
+`80 07 38 04 00 01 01 03 05 07 00 01 00 00 00 00`
+
+This confirms the full create-channel record is actively transformed into an encoder-side image descriptor. It does not yet prove which user-facing recording option populates the incoming selector fields, or whether changing the descriptor/profile alone yields valid 4:2:2 samples.
+
+The read-only validator now checks both independent table-base references (the lookup function and this descriptor builder), its geometry-load instruction sequence, and all four callsites from the consumer.
+
 ## Explicit correction to the earlier analysis
 
 The previous audit treated `0x03E8EFC0` (record 0's `+0x1C` profile field) as if it were the start of a complete `0x28)-byte record, then read geometry at `+0x24`. That read actually landed on the **next full record's** `+0x18) width/height field. This caused the false conclusion that 4K record 5 was 1080p.
