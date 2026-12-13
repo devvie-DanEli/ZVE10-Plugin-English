@@ -778,10 +778,11 @@ def main() -> int:
     prms_slots = (
         (0x08, 0x63D04261, "payload getter"),
         (0x14, 0x63D04265, "payload setter"),
-        (0x54, 0x63D04655, "metadata method +0x54"),
-        (0x58, 0x63D04651, "metadata method +0x58"),
-        (0x5C, 0x63D04469, "metadata method +0x5c"),
-        (0x60, 0x63D04479, "metadata method +0x60"),
+        (0x54, 0x63D0423B, "metadata method +0x54"),
+        (0x58, 0x63D04655, "metadata method +0x58"),
+        (0x5C, 0x63D04651, "metadata method +0x5c"),
+        (0x60, 0x63D04469, "metadata method +0x60"),
+        (0x64, 0x63D04479, "metadata method +0x64"),
     )
     for slot_off, expected, label in prms_slots:
         if u32(blob, va_to_offset(prms_vtable + slot_off)) != expected:
@@ -790,16 +791,18 @@ def main() -> int:
                 "PathProcessPrms payload getter body")
     check_exact(blob, va_to_offset(0x63D04264), bytes.fromhex("c1 60 70 47"),
                 "PathProcessPrms payload setter body")
-    check_exact(blob, va_to_offset(0x63D04650), bytes.fromhex("5b f6 06 b3"),
-                "PathProcessPrms +0x58 adapter tail branch")
+    check_exact(blob, va_to_offset(0x63D0423A), bytes.fromhex("23 00 f8 80 32 4a 47 70"),
+                "PathProcessPrms +0x54 state reset")
     check_exact(blob, va_to_offset(0x63D04654), bytes.fromhex("5d f6 3e b3"),
-                "PathProcessPrms +0x54 adapter tail branch")
+                "PathProcessPrms +0x58 adapter tail branch")
+    check_exact(blob, va_to_offset(0x63D04650), bytes.fromhex("5b f6 06 b3"),
+                "PathProcessPrms +0x5c adapter tail branch")
     check_exact(blob, va_to_offset(0x63D04468),
                 bytes.fromhex("90 f8 45 32 0b b9 80 8a 70 47 4f f0 ff 30"),
-                "PathProcessPrms +0x5c state/halfword accessor")
+                "PathProcessPrms +0x60 state/halfword accessor")
     check_exact(blob, va_to_offset(0x63D04478), bytes.fromhex("80 f8 46 12 70 47"),
-                "PathProcessPrms +0x60 state-byte setter")
-    print("  PathProcessPrms payload property and +0x54/+0x58/+0x5c/+0x60 vtable methods: PASS")
+                "PathProcessPrms +0x64 state-byte setter")
+    print("  PathProcessPrms payload property and +0x54/+0x58/+0x5c/+0x60/+0x64 vtable methods: PASS")
 
     # VefPathCmdSetPath constructor and registration. 0x63D01D40 is its
     # deleting-destructor wrapper, not its constructor.
