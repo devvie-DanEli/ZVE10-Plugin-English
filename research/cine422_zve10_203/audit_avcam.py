@@ -126,6 +126,39 @@ def main() -> int:
                 raise ValueError(f"{label} create_ch candidate row {index} signature mismatch")
         print(f"  {label}_rows={nrows} stride={CH_STRIDE:#x} signature=PASS")
 
+    # Exact-target 4K Cine422 encoder/create_ch inventory.
+    # These are stock-state anchors only; the table consumer/callsite mapping
+    # remains a separate requirement before any target patch is considered.
+    row4_profiles = bytes.fromhex(
+        "64 33 01 00 05 07 " * 6
+    )
+    row4_off = pa_to_offset(ROW_BASE_PA)
+    ch4_off = pa_to_offset(CH4_BASE_PA)
+    for index in range(6):
+        row_pa = ROW_BASE_PA + index * ROW_STRIDE
+        row_off = row4_off + index * ROW_STRIDE
+        if u32(blob, row_off) != 4:
+            raise ValueError(f"4K AVC row {index} type is not 4")
+        if u32(blob, row_off + 4) != 0x08700F00:
+            raise ValueError(f"4K AVC row {index} raster is not 3840x2160")
+        check_exact(blob, row_off + 0x25, bytes.fromhex("64 33 01 00 05 07"),
+                    f"4K stock AVC profile row {index}")
+        check_exact(blob, ch4_off + index * CH_STRIDE,
+                    bytes.fromhex("00 01 01 03 05 07"),
+                    f"4K stock create_ch row {index}")
+    row4_hash = hashlib.sha256(blob[row4_off:row4_off + 6 * ROW_STRIDE]).hexdigest()
+    ch4_hash = hashlib.sha256(blob[ch4_off:ch4_off + 6 * CH_STRIDE]).hexdigest()
+    if row4_hash != "59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234":
+        raise ValueError(f"4K AVC rows 0..5 hash mismatch: {row4_hash}")
+    if ch4_hash != "139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1":
+        raise ValueError(f"4K create_ch rows 0..5 hash mismatch: {ch4_hash}")
+    print("cine422_4k_stock_tables:")
+    print(f"  avc_rows_pa={ROW_BASE_PA:#010x} va={VA_FILE_BASE + row4_off:#010x} count=6 stride={ROW_STRIDE:#x} raster=3840x2160")
+    print(f"  create_ch_pa={CH4_BASE_PA:#010x} va={VA_FILE_BASE + ch4_off:#010x} count=6 stride={CH_STRIDE:#x}")
+    print(f"  stock_profile_each=64 33 01 00 05 07 sha256={row4_hash} PASS")
+    print(f"  stock_create_ch_each=00 01 01 03 05 07 sha256={ch4_hash} PASS")
+    print("  Data-layout match only: the target-specific consumer/callsite mapping and encoder behavior remain unverified.")
+
     # The helper at 0x6368C924 fills a subrecord at request+0x3c.
     # Its store [r4,#0x1c] therefore writes request+0x58, which the
     # separate IMOLA open_param diagnostic reads as input_image_chroma.
