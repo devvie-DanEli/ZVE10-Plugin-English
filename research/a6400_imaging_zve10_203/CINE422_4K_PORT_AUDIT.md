@@ -303,7 +303,7 @@ No camera test is requested. No candidate patch or camera-side change is authori
 
 ## 14. Encoder-side YUV-format and bit-depth registers identified
 
-A further review of the ZV-E10-specific av-cam.bin pipeline notes exposes a more concrete encoder configuration surface than the five stream-profile dispatch labels alone. The documented CODEC V writer is FUN_000C46DC (file offset 0x000C46DC, runtime VA 0x636326DC).
+A further review of the ZV-E10-specific av-cam.bin pipeline notes exposes a more concrete encoder configuration surface than the five stream-profile dispatch labels alone. The documented CODEC V writer is FUN_000C46DC (file offset 0x000C46DC, runtime VA 0x6368A6DC).
 
 The retained decompilation describes this writer as unpacking a codec-parameter block and submitting these values to the CODEC V register interface:
 
