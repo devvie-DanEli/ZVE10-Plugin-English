@@ -767,6 +767,52 @@ def main() -> int:
     print("  This table has a 1920x1080 record using unit type 0x3FE and HD resize records using 0x294.")
     print("  It remains a VEF path table; neither its user-facing mode nor its relationship to Cine422 is established.")
 
+
+    print("vef_set_path_command_to_pathmanager_selector:")
+    # VEF::VefPathCmdSetPath RTTI/vtable and its +0x14 command method.
+    if u32(blob, va_to_offset(0x64585C6C)) != 0x645B4728:
+        raise ValueError("VefPathCmdSetPath vtable RTTI pointer mismatch")
+    if u32(blob, va_to_offset(0x64585C84)) != 0x6375E569:
+        raise ValueError("VefPathCmdSetPath vtable +0x14 target mismatch")
+    vef_set_path_name = b"N3VEF17VefPathCmdSetPathE\\x00"
+    if blob[va_to_offset(0x63F59D04):va_to_offset(0x63F59D04)+len(vef_set_path_name)] != vef_set_path_name:
+        raise ValueError("VefPathCmdSetPath RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x6375E568),
+                bytes.fromhex("13 68 2d e9 f0 47 07 46 5b 6f 86 b0 10 46 0c 46 15 46"),
+                "VefPathCmdSetPath method entry")
+    check_exact(blob, va_to_offset(0x6375E658), bytes.fromhex("a3 f1 dc f3"),
+                "VefPathCmdSetPath PathManager wrapper call")
+
+    # The PathManager's +0x18 method is called by this wrapper with the
+    # PathProcessPrms-style input pointer passed through unchanged in r1.
+    check_exact(blob, va_to_offset(0x63D01E14),
+                bytes.fromhex("2d e9 f0 43 85 b0 0c 46 91 46 05 46"),
+                "PathManager +0x18 call wrapper entry")
+    check_exact(blob, va_to_offset(0x63D01E42),
+                bytes.fromhex("97 69 4a 46 ad f8 0e 00 40 46 b8 47"),
+                "PathManager +0x18 virtual dispatch")
+    if u32(blob, va_to_offset(0x6458627C)) != 0x645B48D8:
+        raise ValueError("PathManager vtable RTTI pointer mismatch")
+    if u32(blob, va_to_offset(0x64586298)) != 0x63D04115:
+        raise ValueError("PathManager vtable +0x18 target mismatch")
+    path_manager_name = b"N3VEF11PathManagerE\\x00"
+    if blob[va_to_offset(0x63F5A014):va_to_offset(0x63F5A014)+len(path_manager_name)] != path_manager_name:
+        raise ValueError("PathManager RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x63D04122),
+                bytes.fromhex("0b 68 89 46 00 27 9b 68 98 47"),
+                "PathManager obtains PathProcessPrms payload via virtual +0x08")
+    check_exact(blob, va_to_offset(0x63D0417A),
+                bytes.fromhex("13 88 62 68 cb f8 00 30"),
+                "PathManager copies first payload u16 into +0x14f4")
+    check_exact(blob, va_to_offset(0x63D041FE),
+                bytes.fromhex("5d f6 33 f6"),
+                "PathManager invokes VEF selector with payload key")
+
+    print("  VefPathCmdSetPath passes its r1 PathProcessPrms-style object through wrapper 0x63D01E14.")
+    print("  The wrapper dispatches PathManager vtable +0x18 (0x63D04114).")
+    print("  PathManager obtains payload via input vtable +0x08, copies its first u16 to this+0x14f4,")
+    print("  and passes that internal key to 0x63761E68. The key is a VEF path selector, not yet a UI movie-mode mapping.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
