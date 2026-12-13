@@ -38,7 +38,7 @@ The SetPath handler/adapter path also consumes additional `PathProcessPrms` vtab
 
 These method bodies are verified, but their field names and user-facing meanings are not known. They should be treated as parameter/state plumbing, not as proof that any particular selector key is a movie-recording mode.
 
-The nearby `0x63761828` function is the `PathProcessPrms` destructor: it installs the class vtable, destroys a member at `this+0x2dc`, then calls base destructor `0x63761288`. It is **not** the `PathProcessPrmAccessor` constructor, nor is it evidence that the `PathProcessPrms` constructor has been located. The concrete `PathProcessPrms` constructor is still unresolved.
+The nearby `0x63761828` function is the `PathProcessPrms` destructor: it installs the class vtable, destroys a member at `this+0x2dc`, then calls base destructor `0x63761288`. It is **not** the `PathProcessPrmAccessor` constructor. The concrete `PathProcessPrms` constructor is `0x63761AE0`; see the following section.
 
 ## 2. Concrete PathProcessPrms constructor and VEF-owned instance array
 
@@ -91,9 +91,27 @@ That adapter bridge is separate from the PathManager payload getter/setter path.
 
 ## 4. Remaining questions
 
-1. Locate the caller(s) of the `PathProcessPrms` virtual setter at `0x63D04264` and determine which of the six constructed wrappers receives the stock movie-mode payload.
+1. Trace the original producer that initializes `PathProcessPrms.this+0x0C` with a usable payload, determine which of the six wrappers receives it, and distinguish that from the Connect/Disconnect state-update calls documented in section 5.
 2. Determine what object is stored at `PathProcessPrmAccessor.this+0x04`, and why its `+0x6c` view is used.
 3. Trace the data/command producer that populates `PathProcessPrms.this+0x0c`, then prove whether its first `u16` is one of the PathManager keys 0–14.
 4. Only after that, map the selector to the camera's stock recording settings and compare the selected IMX284 provider/receiver profile with the encoder row.
 
 The existing receiver-profile evidence still argues against stock full-width 6K-class readout at 59.94p: the native profiles calculating to 59.94fps resolve to narrower active rectangles, while the 6000-pixel-wide split geometry appears at lower frame rates. This command-flow work has not changed that conclusion and has not produced a ZV-E10 1080p60 oversampling patch.
+
+
+## 5. Connect/Disconnect calls to the PathProcessPrms setter
+
+The exact-image audit found four matching instruction sequences that call the incoming object's virtual slots `+0x54`, `+0x5C`, `+0x0C`, and `+0x14`. Their command owners are:
+
+- VEF `SystemCmdPinRequestConnect`, method `0x63763CDC`, sequence at `0x63763D26`.
+- VEF `SystemCmdPinRequestDisconnect`, method `0x63763DEC`, sequence at `0x63763E36`.
+- `NS_SCALAR_INFRA::SystemCmdPinRequestConnect`, method `0x63ABE0E0`, sequence at `0x63ABE12E`.
+- `NS_SCALAR_INFRA::SystemCmdPinRequestDisconnect`, method `0x63ABE204`, sequence at `0x63ABE252`.
+
+The command classes' RTTI and vtable ownership are checked independently. Each success branch sets `r1=1`, calls the `+0x5C` and `+0x0C` methods, then calls the `+0x14` setter. In the VEF PathProcessPrms vtable, that setter is `0x63D04264`, which stores the literal `1` at `this+0x0C`. The command then passes the preserved masked value and wrapper return value to its Connect/Disconnect helper.
+
+This proves the four known call paths are state-transition/cleanup operations that overwrite the field with the integer `1`; they do not reveal the first producer of a usable mode payload. The interpretation of `1` as an invalidation or sentinel value is plausible from the surrounding flow, but its formal semantic name is not recovered. The two NS_SCALAR_INFRA methods use the same incoming-object slot pattern, but their parameter's dynamic concrete type is not established independently by this static trace.
+
+The exact instruction pattern occurs at these four sites in the pinned firmware and is now checked by `audit_avcam.py`. The detailed RTTI/vtable and byte-level results are in [VEF_SETTER_CALLSITE_TRACE.md](VEF_SETTER_CALLSITE_TRACE.md).
+
+**Updated remaining gap:** the actual producer of the `PathProcessPrms` payload is still unknown. The four setter callsites above must not be treated as evidence of that producer.
