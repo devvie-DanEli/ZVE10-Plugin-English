@@ -126,3 +126,8 @@ The upstream Cine422 source treats 6K-to-1080p as a camera-specific pipeline mod
 ## Local verification of receiver-profile evidence
 
 On 2026-12-13, the uploaded av-cam.bin SHA-256 was rechecked and matched the upstream ZV-E10 sensor-research image. Four native receiver/GetArcFrame code signatures and nine 0x100-byte receiver-profile hashes also matched the pinned image. This independently confirms the firmware identity and static data anchors. It does not rerun the upstream Unicorn mode/geometry tests or establish physical cadence. The native results still indicate that the 59.94-fps profile candidates are at most 1996 pixels wide, while 6000x3376 geometry appears only on slower profiles. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md).
+
+
+## SSYC key-0x11 property accessor ownership
+
+The previously unknown owner of the +0xB80/+0xB88/+0xB90 virtual slots used by the VDF key-0x11 payload builder is now identified at the RTTI/vtable level: the target contains a concrete `VDF::SubsystemAccessor` vtable at 0x6458F438 implementing those slots. The slot targets are 0x63DFE5DE, 0x63DFDCC4 and 0x63AE1AA4. The read-only validator now checks the RTTI names, vtable slots, callsites and target signatures. This still does not prove that this VDF payload is the same property map consumed by the separate out_pin0_send SSYC serializer; see [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md).
