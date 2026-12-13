@@ -170,6 +170,34 @@ This confirms the internal selector key is supplied through the `PathProcessPrms
 
 The read-only validator now checks the `VefPathCmdSetPath` RTTI name/typeinfo/vtable entry and method callsite, wrapper's virtual +0x18 dispatch, PathManager RTTI/vtable entry, PathProcessPrms getter path, selector-field store, and final call to 0x63761E68. The signatures were independently checked against the exact uploaded av-cam.bin; the complete validator script has still not been executed end-to-end.
 
+### 4.4.2 Selector 7 and selector 11 are owned by distinct PathProcess classes
+
+The direct selector calls now have target-side RTTI/vtable owners:
+
+| Internal selector | Owning class | Method VA | Callsite | Selection table |
+|---:|---|---:|---:|---|
+| 7 | `VEF::PathProcessDowncon` | 0x6374E3B8 | 0x6374E406 | One of four 10-record SD-output tables |
+| 11 | `VEF::PathProcessMapDownconHd` | 0x63750ECC | 0x63750F00 | 8-record HD-output table at 0x645B492C |
+
+For selector 7, RTTI name `N3VEF18PathProcessDownconE` is at 0x63F597C4, the typeinfo record is 0x645B40B4, and the method pointer is in the vtable at 0x645855F0. For selector 11, RTTI name `N3VEF23PathProcessMapDownconHdE` is at 0x63F5987B, the typeinfo record is 0x645B4128, and the method pointer is in the vtable at 0x64585788. The selector calls are embedded directly in those methods.
+
+**Selector 7 is a downconversion-to-SD path in the structures it selects.** Its four branch-dependent tables contain the same 10 source lookup geometries:
+1920×1080, 1440×1080, 1280×720, 640×480, 1920×540, 1440×540, 640×240, 720×240, 720×288, and a 0×0 fallback row. Their output valid sizes are 720×576 or 720×480; their canvas sizes are 768×576 or 768×480. The allocation type is 0x187 or 0x1B0 depending on the selector's other two arguments. This matches the PathProcessDowncon class identity and strongly indicates an SD-output mapping path. It is not a 1080p Cine422 target path by geometry alone.
+
+| Selector-7 branch | Table VA | Valid output | Canvas | Unit type |
+|---|---:|---:|---:|---:|
+| r3=1, r1=1 | 0x645B53AC | 720×576 | 768×576 | 0x187 |
+| r3=1, r1=2 | 0x645B55DC | 720×576 | 768×576 | 0x1B0 |
+| r3≠1, r1=1 | 0x645B5A74 | 720×480 | 768×480 | 0x187 |
+| r3≠1, r1=2 | 0x645B4B24 | 720×480 | 768×480 | 0x1B0 |
+
+The selector-7 owner method at 0x6374E3B8 takes the selected VEF record, calls the native RDV allocator using its +0x28 type value, and copies the chosen valid/canvas geometry into its output ImageSizeInfo-like record. That is stronger than an interpretation based solely on class naming. It still does not establish the actual pixel format or which runtime situations invoke this PathProcess.
+
+**Selector 11 is a separate HD mapping path.** Its owner method at 0x63750ECC chooses among the eight records at 0x645B492C. This table includes a 1920×1080 output allocation with type 0x3FE and several 1280×720 outputs with type 0x294. The method also builds additional path/geometry state and updates mode/flag fields, but the precise semantic meaning of those fields and its runtime caller remain unresolved. Its name and data are consistent with an HD downconversion/mapping process; they do not prove it is used for stock movie capture.
+
+The read-only validator now checks the RTTI names, typeinfo links, vtable method pointers, method prologues and selector callsites for both classes. It also checks all 10 geometry/type rows in each of the four selector-7 tables. Individual signatures and row contents were checked against the exact uploaded binary. The full validator script has not yet been executed end-to-end.
+
+
 
 ### 4.5 Selector 11 has a separate eight-record allocation table
 
