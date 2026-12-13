@@ -280,3 +280,22 @@ A separate upstream A6400 evidence report for `create_imola_enc_start_param` con
 5. Only then propose a minimal static candidate and its independent validation plan.
 
 No camera test is requested yet. No firmware, RAM, settings, or SD-card changes are authorized or implied.
+
+
+## 13. Five CODEC V stream-profile writers identified
+
+The ZV-E10 pipeline map also identifies a profile dispatcher separate from the encoder-start builder:
+
+- `CODECV_stream_type_dispatch`: file offset `0x006B5FA6`, runtime VA `0x63C7BFA6`.
+- It obtains a stream node from the context, checks whether the stream is active, reads a profile selector, and dispatches values 0–4 to five profile-specific writers.
+- Profile 0 → `CODECV_write_stream0_reg_0x12b`, file offset `0x000BEA28`, runtime VA `0x63680A28`, input node offset `+0x11`.
+- Profile 1 → `CODECV_write_stream1_reg_0x12b`, file offset `0x000BE820`, runtime VA `0x6367E820`, input node offset `+0x5F`.
+- Profile 2 → `CODECV_write_stream2_reg_0x12b`, file offset `0x000BE618`, runtime VA `0x6367C618`, input node offset `+0x7D`.
+- Profile 3 → `CODECV_write_stream3_reg_0x12b`, file offset `0x000BE410`, runtime VA `0x6367A410`, input node offset `+0x9E`.
+- Profile 4 → `CODECV_write_stream4_reg_0x12b`, file offset `0x000BE208`, runtime VA `0x63678208`, input node offset `+0xD4`.
+
+This narrows the next investigation: recover the five profile writer bodies and the helper that supplies the profile selector, then compare their register payloads and source descriptors with the 4K AVC mode path. The current pipeline note only provides the dispatch skeleton; it does **not** map profile 0–4 to a named Sony recording mode, codec, bit depth, or chroma format. Do not label any profile as 4:2:2 without decoding its payload and proving the encoder input layout.
+
+Related CODEC V entry points listed by the same map include `CODECV_validate_codec_type_reg_0x1c2` (file offset `0x000C6678`), `CODECV_get_scan_type_reg_0x34f` (`0x000C6A10`), `CODECV_cmd_dispatch_with_motion` (`0x006BE444`), `CODECV_prepare_encode_ctx` (`0x006BEB86`), and `CODECV_stream_launch_prep` (`0x006BEE5A`). Their roles are useful navigation labels, not yet a complete mode-to-profile mapping.
+
+No camera test is requested. No candidate patch or camera-side change is authorized by this static finding.
