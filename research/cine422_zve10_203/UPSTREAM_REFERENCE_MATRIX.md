@@ -15,16 +15,19 @@ The source marks ILCE-6100 and ILCE-7RM4A builds with `CINE_NO_HD1080`, because 
 
 Reference source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
 
-## Six-row AVC / create-channel pairing used by the reference
+## Six-row AVC / create-channel pairing is verified in the ZV-E10 image
 
-In the reference's `preflight_video` and patch loops, the 4K path iterates row indices 0–5 and computes:
-
+The reference's `preflight_video` and patch loops iterate 4K indices 0–5 and address:
 - AVC row: `CINE_ROW_BASE_PA + r * 0x64`.
-- 4K create-channel record: `CINE_CH_4K_BASE_PA + r * 0x28`.
+- Six-byte create-channel profile field: `CINE_CH_4K_BASE_PA + r * 0x28`.
 
-The reference source therefore uses index-aligned six-entry AVC/create-channel pairs for its supported target builds. Its target constants consistently place the candidate 4K create-channel base at AVC row base + `0x49A0`. The ZV-E10 candidate base has the same relative offset, and its six rows have matching stock profile signatures and exact pinned-image hashes.
+In the reference, `CINE_CH_4K_BASE_PA` is the profile-field address, not the start of the full 0x28-byte record. The same distinction applies to the ZV-E10.
 
-This strengthens the ZV-E10 six-entry candidate as the correct block to investigate. The ZV-E10 record 5 having 1920×1080 geometry at `+0x24` is a real difference to explain, not by itself a reason to discard record 5 or break the reference's index pairing. A secondary/auxiliary channel is one possible explanation, but that remains a hypothesis until the ZV-E10 consumer is traced.
+The ZV-E10 full create-channel table starts at PA `0x03E8EFA4`, has 168 records at stride `0x28), and stores width/height at `+0x18/+0x1A) and the six-byte profile at `+0x1C). Its `config_create_ch_param` consumer resolves this exact base from a target-side LDR/ADD-PC pair, iterates 168 records, and compares dimensions and configuration fields.
+
+A six-field key built from the AVC rows and the corresponding create-channel record fields maps each AVC row 0–5 to exactly one record 0–5 across the entire 168-record table. The same uniqueness holds for HD rows 10–14 and create-channel records 10–14. All six 4K records are 3840×2160; the previous claim that record 5 was 1080p came from reading `+0x24` relative to the profile-field address instead of `+0x18` relative to the full record base.
+
+This is now a target-specific consumer and row-pairing result, not merely an upstream convention. See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) for the literal calculation, comparison fields, and hashes.
 
 ## Input-format caution from a separate hardware report
 
@@ -38,16 +41,17 @@ This is a warning from another body, not proof of identical ZV-E10 behavior. It 
 
 What is verified in the ZV-E10 2.03 image:
 
-- Six 4K AVC rows have the stock profile bytes expected by the reference.
-- Six create-channel candidate records have the stock six-byte signature.
-- The six-record block begins at AVC row base + `0x49A0`.
-- The pinned-image validator checks the exact table hashes and per-record geometry.
+- Six native 4K AVC rows are type 4 / 3840×2160 and carry the expected stock profile and GOP fields.
+- The full 168-entry create-channel table is located and consumed by `config_create_ch_param`.
+- Full-record geometry and six-byte profile offsets are mapped independently.
+- AVC rows 0–5 uniquely map to create-channel records 0–5; HD rows 10–14 uniquely map to records 10–14.
+- The exact full-record and signature-field hashes are enforced by the read-only validator.
 
 What is still missing:
 
-- The ZV-E10 code path that selects each AVC row.
-- The ZV-E10 consumer relationship between AVC row `r` and create-channel record `r`.
-- Confirmation that the 4K input path should retain the stock compressed chroma setting.
-- Target-specific offline replay of each supported 4K mode, including byte-exact restoration.
+- A complete caller trace proving how the selected AVC record is transformed into the incoming parameter object consumed by `config_create_ch_param`.
+- Confirmation that the native 4K YC producer/input path supplies the expected precision and chroma format.
+- Target-specific validation of the proposed 4:2:2 profile values, GOP, and bitrate limits.
+- ARM/Thumb replay for stock → candidate modes → byte-exact OFF restoration.
 
 No A6400/A7C instruction addresses or patch values should be copied into the ZV-E10 binary without target-specific identity and replay.
