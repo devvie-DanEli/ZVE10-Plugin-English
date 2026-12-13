@@ -688,7 +688,7 @@ def main() -> int:
         raise ValueError("PathProcessPrms +0x08 payload getter mismatch")
     if u32(blob, va_to_offset(prms_vtable + 0x14)) != 0x63D04265:
         raise ValueError("PathProcessPrms +0x14 payload setter mismatch")
-    prms_name = b"N3VEF15PathProcessPrmsE\\x00"
+    prms_name = b"N3VEF15PathProcessPrmsE\x00"
     if blob[va_to_offset(0x63F5A063):va_to_offset(0x63F5A063)+len(prms_name)] != prms_name:
         raise ValueError("PathProcessPrms RTTI name mismatch")
     check_exact(blob, va_to_offset(0x63D04260), bytes.fromhex("c0 68 70 47"),
