@@ -136,3 +136,8 @@ The previously unknown owner of the +0xB80/+0xB88/+0xB90 virtual slots used by t
 ## Actual producer-side SSYC source path
 
 The inline `out_pin0_send` block in `VDF::SystemCmdSysv::Execute` is now distinguished from the separate input-command property builders. The producer reads native YUVInfo through MsgAccessor key 0x11 / helper 0x63CE259A, serializes source slots 1 and 2 with 0x6374AE88, and sends via output registration indices 2 and 3. The local validator checks ten corresponding code signatures against the exact uploaded firmware. This establishes code path and callsites, not the live values of the source records or the three Cine422 SSYC patch fields. The +0xB80/+0xB88/+0xB90 SubsystemAccessor vtable finding applies to the separate input-command builders only. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md) and [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
+
+
+## VEF YC attachment allocation provenance
+
+The producer-side trace now follows the VEF table-record `+0x28` field into both ImageSizeInfo.unit_type and the native RDV DMM allocator (queue 0x0061003C, command 12). The exercised 1920×1080 and 1280×720 records use unit type 0x295, yc_compress=1 and strip_width=64; the exercised 640×480 record uses 0x295 with compression 0. The metadata builder does not assign the YC bit-depth byte, so these findings do not prove high-bit-depth pixels. Eight VEF/allocator code signatures were added to the read-only validator and checked against the uploaded firmware. The selected source-table record for each stock movie mode remains to be mapped. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
