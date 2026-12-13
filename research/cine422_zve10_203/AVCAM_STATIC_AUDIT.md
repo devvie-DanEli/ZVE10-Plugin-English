@@ -92,6 +92,14 @@ The function also copies the geometry and auxiliary metadata fields. Its callers
 
 This is the correct target-side path to pursue for the three SSYC memory-type/compression fields. The dynamic source object and the three concrete backing fields have **not** yet been mapped to stable firmware/BSS addresses. The A6400/A7C SSYC addresses must not be transplanted.
 
+### 4.1 Actual out_pin0_send producer path and accessor distinction
+
+Upstream native-source recovery identifies `out_pin0_send` as an inline block in `VDF::SystemCmdSysv::Execute`, with the embedded source label at 0x6374C55A. It is not a standalone function entry. The block extracts the native YUVInfo property from the MsgAccessor through key 0x11 / helper 0x63CE259A, calls the serializer at 0x6374AE88 for source slots 1 and 2, invokes the VDF ownership manager's share method, and sends the SDS through output registration index 2. A later slot-2 serializer call is followed by registration index 3 send. The serializer's source record has a 0x40-byte per-slot stride; its type/handle words are read from source +0x24/+0x28 and its common data offset from +0x2c. The compression byte comes from a separate 12-byte-stride geometry table.
+
+This distinguishes the actual producer from the separate VDF input-command builders at 0x63729328 and 0x63730590. Their +0xB80/+0xB88/+0xB90 calls are not evidence for the source of the producer's key-0x11 property. The concrete `VDF::SubsystemAccessor` vtable identified earlier belongs to those separate builder paths; the runtime dynamic class of the producer's accessor is not established by that result.
+
+The local read-only validator now checks ten producer/serializer/accessor code signatures against the exact uploaded av-cam.bin. This validates the code anchors, not the runtime values of the native YUVInfo fields or the identity of the three SSYC patch words.
+
 ## 5. Liro mode configuration: what the 0x2d9 match actually proves
 
 The ZV-E10 has a Liro startup path at `0x6391AE58`, which calls a mode-record builder at `0x6391B21C`. That routine uses helper `0x63D8DD46` to write 0x24-byte mode descriptors.
