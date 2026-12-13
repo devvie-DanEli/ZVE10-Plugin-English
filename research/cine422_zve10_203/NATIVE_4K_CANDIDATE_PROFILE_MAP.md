@@ -34,7 +34,7 @@ The following six-byte fields are copied from the current AlphaPrism Cine422 ref
 | 10-bit 4:2:2 All-Intra | `7A 33 02 01 06 06` | `01 02 01 00 06 06` | Native 4K 4:2:2, All-Intra |
 | 8-bit 4:2:2 | `7A 33 02 00 05 07` | `00 02 01 01 05 07` | Native 4K 4:2:2, predictive |
 
-The reference uses these profile pairs for its native 4K menu modes. In the reference implementation, 10-bit 4:2:2 All-Intra and 8-bit 4:2:2 are capped at 100M. 10-bit 4:2:0 supports the separate bitrate tiers. Do not assume higher bitrate tiers are valid for ZV-E10 4:2:2 without its own encoder validation.
+The reference uses these profile pairs for its native 4K menu modes. **Do not change the ZV-E10 bitrate fields yet.** The current AlphaPrism README says 10-bit 4:2:2 All-Intra is clamped to 200 Mbps, while the current C source header and mode-selection code appear to clamp modes 1 and 2 to tier index 0. The README and source therefore disagree on the current 10-bit All-Intra tier. Preserve the ZV-E10's stock target/peak/CPB values until this reference discrepancy is resolved against a matching source commit/build and the ZV-E10's encoder consumer path.
 
 The source also contains a 10-bit 4:2:2 long-GOP profile. In the A6400 implementation it is tied to the combined mode that also enables the HD 6K-to-1080p bypass. The A6100 and A7RM4A variants disable that HD bypass and expose only the native modes above. For the ZV-E10 first pass, the safest reference-derived scope is therefore the independent native 4K 8-bit 4:2:2 and 10-bit 4:2:2 All-Intra candidates, not the combined long-GOP/HD-bypass mode.
 
