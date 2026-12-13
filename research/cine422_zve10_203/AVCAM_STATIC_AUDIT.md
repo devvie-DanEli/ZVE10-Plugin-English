@@ -650,4 +650,4 @@ Important distinctions:
 - `0x6375E9F0` is the `VefPathCmdSetPath` constructor; `0x63D01D40` is its deleting-destructor wrapper.
 - The SetPath handler passes its incoming `PathProcessPrms` argument to adapter `0x63D01E14`, which queries additional virtual methods on that object. The setter caller for `PathProcessPrms.this+0x0c` and the runtime value of the payload's first `u16` remain unresolved.
 
-The validator now checks the new RTTI, vtable, initializer, constructor, registration and adapter anchors. End-to-end validator execution is still pending.
+The validator now checks the new RTTI, vtable, initializer, constructor, registration and adapter anchors. The added VEF-specific byte/vtable assertions were independently executed against the pinned 2.03 image and passed; end-to-end validator execution is still pending.
