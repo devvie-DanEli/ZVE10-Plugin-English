@@ -235,3 +235,9 @@ Verified against the pinned image:
 - Both exact region hashes are now enforced by `audit_avcam.py`.
 
 This is a more promising independent route than the optional 6K-to-1080p60 mode. It is not yet proof of a working 4K 4:2:2 mode: the target-specific code references/consumers of the AVC and create-channel tables still need to be mapped, then the candidate profile transitions need offline replay. No patch values have been approved for this target and no camera-side changes were made.
+
+## Create-channel geometry correction (2026-12-14)
+
+A direct per-record inspection of the candidate create-channel tables found that the six-record block at `0x03E8EFC0` contains five 3840×2160 entries and one 1920×1080 entry. The separate five-record block at `0x03E8F150` contains five 1920×1080 entries. The repeated stock six-byte signature therefore does not prove a one-to-one mapping to AVC rows 0–5. The updated read-only validator now checks the geometry words, and the detailed evidence is in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
+
+This does not change the current stop condition: there is still no ZV-E10 2.03 Cine422 patch table or deployable binary. The 4K encoder/create-channel consumers and the 4:2:2 producer/consumer path must be identified before preparing a camera test.
