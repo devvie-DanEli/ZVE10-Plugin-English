@@ -90,6 +90,9 @@ def verify_native_4k_baseline(data: bytes) -> None:
             raise ValueError(f"AVC row {index} IDR/SL differs from stock")
         if data[channel : channel + 6] != STOCK_CREATE_CH:
             raise ValueError(f"create_ch record {index} signature differs from stock")
+        expected_geometry = 0x08700F00 if index < 5 else 0x04380780
+        if u32(data, channel + 0x24) != expected_geometry:
+            raise ValueError(f"create_ch record {index} geometry differs from pinned baseline")
 
 
 def allowed_offsets(mode: dict[str, object]) -> set[int]:
