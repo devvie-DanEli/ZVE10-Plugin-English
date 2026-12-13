@@ -208,3 +208,6 @@ This directly connects the PathProcessPrms key to the previously identified clas
 The SetPath command's construction and adapter path are now traced separately from the PathManager payload lookup. The research distinguishes the `PathProcessPrmAccessor` singleton from the `PathProcessPrms` parameter wrapper, identifies the actual `VefPathCmdSetPath` constructor and registration call, and maps the additional `PathProcessPrms` metadata vtable methods used by its handler. The setter caller for `PathProcessPrms.this+0x0c` and the user-facing movie-mode mapping remain open. See [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md) and the new checks in `audit_avcam.py`.
 
 This narrows the command-flow investigation but does not change the 1080p60 conclusion: encoder row 10 exists, but stock 59.94-fps receiver profiles do not show the full-width 6K-class active geometry. No deployable 1080p60 patch is claimed.
+
+
+The newly added VEF byte/vtable assertions were independently executed against the pinned 2.03 image and passed. The complete validator script has not yet been run end-to-end.
