@@ -75,3 +75,21 @@ For these reasons, the 6K→1080p path is not ready for a target build. In parti
 - A6400 Cine422 6K→1080 path: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/README.md
 - ZV-E10 exact IMX284 map: ../cine422_zve10_203/IMX284_MODE_TRACE.md
 - ZV-E10 exact Cine422 static inventory: ../cine422_zve10_203/AVCAM_STATIC_AUDIT.md
+
+
+## 6. New exact-target SyncRCCalc finding (offline static trace)
+
+A promising ZV-E10 counterpart to the A6400 OpenGate aspect calculation has now been identified:
+
+- Function entry: VA `0x6394DCAC`.
+- Its error path resolves the firmware diagnostic source string `SyncRCCalc.cpp` at VA `0x63F8CA1C`.
+- Direct caller: VA `0x63952BC6`, inside the `RC_Updt S/E` routine at `0x63952B48`; the `r5 == 2` branch calls this function.
+- Aspect selector: `[this + 0x0C] + 0x80`.
+- TBB at VA `0x6394DE4A`; table VA `0x6394DE4E`, PA `0x0394DE4E`.
+- Stock table: `13 0A 19 04 28 20 31 00`.
+
+Target-specific disassembly maps selector 1 to 16:9 and selector 3 to 3:2. Therefore, **if** the active stock 4K path supplies selector 1, the analogous redirect would be a single byte at PA `0x0394DE4F`, changing `0x0A` to `0x04`. This is a research hypothesis, not a patch approval.
+
+The target also contains `0xF3880000` and `0xF3980000` RC block base literals. A static status reader accesses offsets `+0x2000`, `+0x3000`, and `+0x6000` on both blocks, and logs identify `RC%d_HV`, `RC%d_H`, and `RC%d_V`. That confirms the dual horizontal-resizer register regions exist, but the dataflow from this SyncRCCalc output to the live 4K RC0/RC1 writes is still open.
+
+Detailed trace, table decoding, and validation gates: [SYNCRC_3TO2_CANDIDATE.md](SYNCRC_3TO2_CANDIDATE.md).
