@@ -813,6 +813,41 @@ def main() -> int:
     print("  PathManager obtains payload via input vtable +0x08, copies its first u16 to this+0x14f4,")
     print("  and passes that internal key to 0x63761E68. The key is a VEF path selector, not yet a UI movie-mode mapping.")
 
+
+    print("vef_selector_keys_to_pathprocess_owners:")
+    # Selector 7 is emitted by PathProcessDowncon.
+    if u32(blob, va_to_offset(0x645855EC)) != 0x645B40B4:
+        raise ValueError("PathProcessDowncon vtable RTTI pointer mismatch")
+    if u32(blob, va_to_offset(0x64585614)) != 0x6374E3B9:
+        raise ValueError("PathProcessDowncon selector method vtable pointer mismatch")
+    downcon_name = b"N3VEF18PathProcessDownconE\x00"
+    if blob[va_to_offset(0x63F597C4):va_to_offset(0x63F597C4)+len(downcon_name)] != downcon_name:
+        raise ValueError("PathProcessDowncon RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x6374E3B8),
+                bytes.fromhex("2d e9 f0 4f 1e 46 13 68 97 b0 83 46 10 46 0d 46 9b 68 98 47"),
+                "PathProcessDowncon method")
+    check_exact(blob, va_to_offset(0x6374E406),
+                bytes.fromhex("07 20 13 f0 2e fd"),
+                "PathProcessDowncon selector-7 call")
+
+    # Selector 11 is emitted by PathProcessMapDownconHd.
+    if u32(blob, va_to_offset(0x64585784)) != 0x645B4128:
+        raise ValueError("PathProcessMapDownconHd vtable RTTI pointer mismatch")
+    if u32(blob, va_to_offset(0x64585794)) != 0x63750ECD:
+        raise ValueError("PathProcessMapDownconHd selector method vtable pointer mismatch")
+    mapdowncon_name = b"N3VEF23PathProcessMapDownconHdE\x00"
+    if blob[va_to_offset(0x63F5987B):va_to_offset(0x63F5987B)+len(mapdowncon_name)] != mapdowncon_name:
+        raise ValueError("PathProcessMapDownconHd RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x63750ECC),
+                bytes.fromhex("2d e9 f0 4f c7 b0 1e 46 0b 68 50 9f 05 46 08 46 14 46 9b 68 b7 f8"),
+                "PathProcessMapDownconHd method")
+    check_exact(blob, va_to_offset(0x63750F00),
+                bytes.fromhex("0b 20 10 f0 b1 ff"),
+                "PathProcessMapDownconHd selector-11 call")
+    print("  Direct selector 7 call is inside PathProcessDowncon (0x6374E3B8).")
+    print("  Direct selector 11 call is inside PathProcessMapDownconHd (0x63750ECC).")
+    print("  These are VEF path-process owners; their presence alone does not prove either is used by stock movie recording.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
