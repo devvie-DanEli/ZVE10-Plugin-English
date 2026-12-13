@@ -730,6 +730,104 @@ def main() -> int:
     print("  PathManager reads the payload's first u16 and stores it at this+0x14f4 before VEF table selection.")
     print("  This identifies the selector's immediate data source, not the producer or user-facing meaning of that u16.")
 
+
+    print("vef_pathprocessprm_accessor_and_command_adapter:")
+
+    # PathProcessPrmAccessor RTTI/vtable and its statically registered instance.
+    accessor_vtable = 0x645863B0
+    if u32(blob, va_to_offset(accessor_vtable - 4)) != 0x645B48F4:
+        raise ValueError("PathProcessPrmAccessor RTTI pointer mismatch")
+    accessor_name = b"N3VEF22PathProcessPrmAccessorE\x00"
+    if blob[va_to_offset(0x63F5A07B):va_to_offset(0x63F5A07B)+len(accessor_name)] != accessor_name:
+        raise ValueError("PathProcessPrmAccessor RTTI name mismatch")
+    if u32(blob, va_to_offset(accessor_vtable + 0x08)) != 0x63D0420F:
+        raise ValueError("PathProcessPrmAccessor +0x08 getter mismatch")
+    if u32(blob, va_to_offset(accessor_vtable + 0x0C)) != 0x63D04213:
+        raise ValueError("PathProcessPrmAccessor +0x0C getter mismatch")
+    if u32(blob, va_to_offset(0x6463A5C8)) != accessor_vtable - 8:
+        raise ValueError("PathProcessPrmAccessor vtable GOT slot mismatch")
+    if u32(blob, va_to_offset(0x64642850)) != 0x64259438:
+        raise ValueError("PathProcessPrmAccessor singleton pointer mismatch")
+    check_exact(blob, va_to_offset(0x637617F8),
+                bytes.fromhex("4b 03 4a 04 44 7b 58 9b 33 08 60 03 47 70"),
+                "PathProcessPrmAccessor base constructor")
+    check_exact(blob, va_to_offset(0x63761854),
+                bytes.fromhex("38 b5 05 46 ff f7 ce ff 04 4c 28 46 04 4b 7c 44 e3 58 08 33 2b 60 00 23"),
+                "PathProcessPrmAccessor constructor")
+    check_exact(blob, va_to_offset(0x63761B94),
+                bytes.fromhex("70 b5 08 4c 08 4b 7c 44 e5 58 28 46 ff f7 58 fe"),
+                "PathProcessPrmAccessor static initializer")
+    if u32(blob, va_to_offset(0x63761BA0)) & 0xFFFF != 0xFFF7:
+        raise ValueError("PathProcessPrmAccessor constructor callsite missing")
+    check_exact(blob, va_to_offset(0x63761BB2), bytes.fromhex("7f f3 f7 bf"),
+                "PathProcessPrmAccessor registration helper tail")
+    check_exact(blob, va_to_offset(0x63D0420E), bytes.fromhex("40 68 70 47"),
+                "PathProcessPrmAccessor +0x08 body")
+    check_exact(blob, va_to_offset(0x63D04212), bytes.fromhex("40 68 6c 30 70 47"),
+                "PathProcessPrmAccessor +0x0C body")
+    print("  PathProcessPrmAccessor RTTI, vtable, singleton slot, constructor and registration: PASS")
+
+    # PathProcessPrms is a different class. Its payload property is at +0x0c;
+    # the selector handler also consumes other vtable methods at +0x54..+0x60.
+    prms_vtable = 0x645863C8
+    if u32(blob, va_to_offset(prms_vtable - 4)) != 0x645B490C:
+        raise ValueError("PathProcessPrms RTTI pointer mismatch")
+    prms_name = b"N3VEF15PathProcessPrmsE\x00"
+    if blob[va_to_offset(0x63F5A063):va_to_offset(0x63F5A063)+len(prms_name)] != prms_name:
+        raise ValueError("PathProcessPrms RTTI name mismatch")
+    prms_slots = (
+        (0x08, 0x63D04261, "payload getter"),
+        (0x14, 0x63D04265, "payload setter"),
+        (0x54, 0x63D04655, "metadata method +0x54"),
+        (0x58, 0x63D04651, "metadata method +0x58"),
+        (0x5C, 0x63D04469, "metadata method +0x5c"),
+        (0x60, 0x63D04479, "metadata method +0x60"),
+    )
+    for slot_off, expected, label in prms_slots:
+        if u32(blob, va_to_offset(prms_vtable + slot_off)) != expected:
+            raise ValueError(f"PathProcessPrms {label} vtable mismatch")
+    check_exact(blob, va_to_offset(0x63D04260), bytes.fromhex("c0 68 70 47"),
+                "PathProcessPrms payload getter body")
+    check_exact(blob, va_to_offset(0x63D04264), bytes.fromhex("c1 60 70 47"),
+                "PathProcessPrms payload setter body")
+    check_exact(blob, va_to_offset(0x63D04650), bytes.fromhex("5b f6 06 b3"),
+                "PathProcessPrms +0x58 adapter tail branch")
+    check_exact(blob, va_to_offset(0x63D04654), bytes.fromhex("5d f6 3e b3"),
+                "PathProcessPrms +0x54 adapter tail branch")
+    check_exact(blob, va_to_offset(0x63D04468),
+                bytes.fromhex("90 f8 45 32 0b b9 80 8a 70 47 4f f0 ff 30"),
+                "PathProcessPrms +0x5c state/halfword accessor")
+    check_exact(blob, va_to_offset(0x63D04478), bytes.fromhex("80 f8 46 12 70 47"),
+                "PathProcessPrms +0x60 state-byte setter")
+    print("  PathProcessPrms payload property and +0x54/+0x58/+0x5c/+0x60 vtable methods: PASS")
+
+    # VefPathCmdSetPath constructor and registration. 0x63D01D40 is its
+    # deleting-destructor wrapper, not its constructor.
+    setpath_vtable = 0x64585C70
+    if u32(blob, va_to_offset(setpath_vtable - 4)) != 0x645B4728:
+        raise ValueError("VefPathCmdSetPath RTTI pointer mismatch")
+    setpath_name = b"N3VEF17VefPathCmdSetPathE\x00"
+    if blob[va_to_offset(0x63F59D04):va_to_offset(0x63F59D04)+len(setpath_name)] != setpath_name:
+        raise ValueError("VefPathCmdSetPath RTTI name mismatch")
+    if u32(blob, va_to_offset(0x646407CC)) != setpath_vtable - 8:
+        raise ValueError("VefPathCmdSetPath vtable GOT slot mismatch")
+    if u32(blob, va_to_offset(setpath_vtable + 0x14)) != 0x6375E569:
+        raise ValueError("VefPathCmdSetPath handler vtable slot mismatch")
+    check_exact(blob, va_to_offset(0x6375E9F0),
+                bytes.fromhex("38 b5 04 46 ff f7 ec ff 05 4d 20 46 05 4b 7d 44 eb 58 08 33 23 60 00 23 63 60 a3 60 38 bd"),
+                "VefPathCmdSetPath constructor")
+    check_exact(blob, va_to_offset(0x6375EB12), bytes.fromhex("ff f7 6d ff"),
+                "VefPathCmdSetPath initializer constructor call")
+    check_exact(blob, va_to_offset(0x6375EB22), bytes.fromhex("83 f3 3f f8"),
+                "VefPathCmdSetPath registration helper call")
+    check_exact(blob, va_to_offset(0x6375E658), bytes.fromhex("a3 f1 dc f3"),
+                "VefPathCmdSetPath hand-off to command adapter")
+    check_exact(blob, va_to_offset(0x63D01D40),
+                bytes.fromhex("10 b5 04 46 5c f6 9a f1 20 46 f5 df ff 21"),
+                "VefPathCmdSetPath deleting-destructor wrapper")
+    print("  VefPathCmdSetPath RTTI, constructor, registration and adapter hand-off: PASS")
+
+
     print("vef_selector11_table:")
     check_exact(blob, va_to_offset(0x63761F7A),
                 bytes.fromhex("2e 4b 2e 4a 7b 44 7a 44 1a 60 08 22 2d 4b 7b 44 1c 80 10 bd"),
