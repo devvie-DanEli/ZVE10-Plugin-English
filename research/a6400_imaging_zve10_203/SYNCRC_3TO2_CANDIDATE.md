@@ -295,3 +295,36 @@ A camera-side observation will be useful only after we have a bounded, read-only
 That capture should be read-only: no writes to memory, files, settings, firmware, or the SD card, and no candidate table byte should be changed. **No camera-side test is required at this point**; the offline driver/object trace can be pushed further first. The runtime capture becomes necessary before claiming the selector's active value or approving the 3:2 redirect.
 
 **Current decision:** the RC driver call sites now align with the `RcResizeCalc` calculator slots, but the dynamic vtable identity and descriptor bridge remain unproven. The one-byte `0x0A → 0x04` TBB edit remains a static candidate only.
+
+
+## 14. Descriptor-bridge lead checked and rejected
+
+A follow-up trace tested whether the media/image descriptor builder around `0x636EC69C` could explain the `+0xD0` pointer consumed by `RcResizeCalc`. It cannot be used as that proof.
+
+### 14.1 What this path actually does
+
+The path is:
+
+`0x636D3624` → `0x636EC69C` → `0x63CC648A` (source-to-temporary descriptor copy) → `0x636EC62C` → `0x63A4BF04` (RC driver descriptor normalization) → `0x63A3DD30` (`ResizeCalcSeqCt`).
+
+The `0x63CC648A` copy helper sends the source field at `+0x120) to `0x63CC62A0`, which checks that the pointed-to 32-bit value is either 0 or 1 and copies that scalar to the destination's `+0xD0` field. It does **not** copy a pointer to a geometry structure. The resulting descriptor `+0xD0` is therefore a scalar flag in this path.
+
+This differs from the `RcResizeCalc::CalcRegisterRc` / `CalcRegisterSrc` receiver layout, where `[this+0xD0]` is loaded as a pointer and then dereferenced at descriptor offsets `+0x90`, `+0x94), and others. Consequently, this path cannot be used to bridge the inline `SyncRCCalc` geometry at output `+0xD0) to the pointer expected by those calculator methods.
+
+### 14.2 Relationship to the driver
+
+The normalizer `0x63A4BF04` aligns and adjusts an input image descriptor (including its base/offset and dimension-related fields), then calls `ResizeCalcSeqCt` at `0x63A3DD30`. The sequence controller retrieves a polymorphic node from an object manager using the caller's key. Depending on the lookup and service-result branches, it either calls a node virtual method at slot `+0x28` or builds an internal parameter block through `0x63A46D0C` and related helpers.
+
+These are genuine RC resize-driver paths. However, the input to `0x63A4BF04` is supplied by the `0x636EC69C` media/image descriptor chain, and no data-flow edge from the `SyncRCCalc` output owner loaded by `RC_Updt` has been established. Shared use of the generic RC subsystem is not proof that the two structures are the same object.
+
+### 14.3 Correction to the earlier lead
+
+An earlier exploratory interpretation described this temporary descriptor as copying geometry and format fields into the pointer-based resize descriptor. The `+0xD0` check above disproves the specific pointer-bridge interpretation. This note supersedes that lead: the `0x636EC69C` chain is **not** evidence of a `SyncRCCalc` → `RcResizeCalc` handoff.
+
+### 14.4 What remains necessary
+
+The static handoff remains open. The next useful static work is to identify the runtime object referenced by the `RC_Updt` output owner at `[*0x643D88C8 + 0x4968]` and enumerate its consumers, then compare those consumers with the `RcDriver` descriptor/sequence-controller chain. If static references cannot expose the BSS-backed object relationship, a bounded **read-only** camera snapshot will be required.
+
+No camera-side test is required yet. Before asking for one, the capture must be prepared to read only (no memory writes, settings changes, firmware/SD writes, or candidate patch application). The eventual snapshot must compare stock 4K24 and 4K25 separately, capture the live aspect selector and the output object's geometry, and capture the downstream resize object/RC0/RC1 state. The candidate TBB byte must remain untouched.
+
+**Current decision:** the temporary descriptor path is ruled out as the missing pointer bridge. The OpenGate one-byte candidate remains a static candidate and is not safe to deploy.
