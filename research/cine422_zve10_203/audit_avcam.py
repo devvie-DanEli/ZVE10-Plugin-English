@@ -20,9 +20,14 @@ VA_FILE_BASE = 0x635C6000
 
 ROW_BASE_PA = 0x03E8A620
 ROW_STRIDE = 0x64
-CH4_BASE_PA = ROW_BASE_PA + 0x49A0
-CHHD_BASE_PA = ROW_BASE_PA + 0x4B30
 CH_STRIDE = 0x28
+CH_TABLE_BASE_PA = 0x03E8EFA4
+CH_TABLE_COUNT = 0xA8
+CH_PROFILE_OFFSET = 0x1C
+CH_GEOMETRY_OFFSET = 0x18
+CH4_BASE_PA = CH_TABLE_BASE_PA + CH_PROFILE_OFFSET
+CHHD_FIRST_INDEX = 10
+CHHD_BASE_PA = CH_TABLE_BASE_PA + CHHD_FIRST_INDEX * CH_STRIDE + CH_PROFILE_OFFSET
 
 APL0_STOCK = bytes.fromhex("01 3b 04 2b 1a d8 e6 4b")
 APL0_CANDIDATE_PATCH = bytes.fromhex("00 2b 1b d0 01 23 17 e0")
@@ -116,66 +121,190 @@ def main() -> int:
             f"profile={profile:#010x}"
         )
 
-    print("create_ch_table_candidates:")
+    print("create_ch_table_consumer:")
+    # The target's config_create_ch_param path resolves this exact 0x28-stride
+    # array. LDR r7,[pc,#0x2d8] at file offset 0x437824 loads a PC-relative
+    # delta; ADD r7,pc at 0x437838 resolves it to the full record base.
+    consumer_ldr = 0x437824
+    consumer_add = 0x437838
+    if struct.unpack_from("<H", blob, consumer_ldr)[0] != 0x4FB6:
+        raise ValueError("config_create_ch_param table-base LDR signature mismatch")
+    if struct.unpack_from("<H", blob, consumer_add)[0] != 0x447F:
+        raise ValueError("config_create_ch_param table-base ADD-PC signature mismatch")
+    pool_off = ((consumer_ldr + 4) & ~3) + ((0x4FB6 & 0xFF) * 4)
+    table_target = u32(blob, pool_off) + ((consumer_add + 4) & ~3)
+    table_off = pa_to_offset(CH_TABLE_BASE_PA)
+    if table_target != table_off:
+        raise ValueError(
+            f"create_ch consumer table target mismatch: expected {table_off:#x}, got {table_target:#x}"
+        )
+    check_exact(blob, 0x4377CC, bytes.fromhex("2d e9 f0 43"),
+                "config_create_ch_param Thumb function entry")
+    check_exact(blob, 0x437980,
+                bytes.fromhex("08 f1 01 08 28 36 b8 f1 a8 0f 85 d1"),
+                "config_create_ch_param 0x28-stride / 0xA8-entry scan loop")
+    if table_off + CH_TABLE_COUNT * CH_STRIDE > len(blob):
+        raise ValueError("create_ch table extent falls outside pinned firmware")
+    print(
+        f"  full_table_pa={CH_TABLE_BASE_PA:#010x} file_offset={table_off:#x} "
+        f"count={CH_TABLE_COUNT} stride={CH_STRIDE:#x} PASS"
+    )
+    print(
+        f"  consumer_table_target={table_target:#x} LDR@{consumer_ldr:#x} "
+        f"ADD_PC@{consumer_add:#x} PASS"
+    )
+    print("  consumer_loop=168 records, increment=0x28 PASS")
+
+    print("create_ch_geometry_and_signatures:")
     create_ch_geometries = {}
-    for label, pa, nrows in (("4k", CH4_BASE_PA, 6), ("hd", CHHD_BASE_PA, 5)):
-        off = pa_to_offset(pa)
-        print(f"  {label}_base_pa={pa:#010x} file_offset={off:#x}")
+    for label, first_index, nrows, expected_geometry in (
+        ("4k", 0, 6, 0x08700F00),
+        ("hd", CHHD_FIRST_INDEX, 5, 0x04380780),
+    ):
         geometries = []
         for index in range(nrows):
-            entry = off + index * CH_STRIDE
-            if blob[entry : entry + 6] != bytes.fromhex("00 01 01 03 05 07"):
-                raise ValueError(f"{label} create_ch candidate row {index} signature mismatch")
-            geometry = u32(blob, entry + 0x24)
+            record = table_off + (first_index + index) * CH_STRIDE
+            signature_off = record + CH_PROFILE_OFFSET
+            if blob[signature_off : signature_off + 6] != bytes.fromhex("00 01 01 03 05 07"):
+                raise ValueError(
+                    f"{label} create_ch record {first_index + index} signature mismatch"
+                )
+            geometry = u32(blob, record + CH_GEOMETRY_OFFSET)
             geometries.append(geometry)
+            if geometry != expected_geometry:
+                raise ValueError(
+                    f"{label} create_ch record {first_index + index} geometry mismatch: {geometry:#010x}"
+                )
         create_ch_geometries[label] = geometries
-        if label == "4k":
-            expected = [0x08700F00] * 5 + [0x04380780]
-            if geometries != expected:
-                raise ValueError(
-                    "4K create_ch candidate geometry sequence mismatch: "
-                    + ", ".join(f"{value:#010x}" for value in geometries)
-                )
-        else:
-            if geometries != [0x04380780] * 5:
-                raise ValueError(
-                    "HD create_ch candidate geometry sequence mismatch: "
-                    + ", ".join(f"{value:#010x}" for value in geometries)
-                )
-        print(f"  {label}_rows={nrows} stride={CH_STRIDE:#x} signature=PASS")
-        print("  geometry_u32_at_+0x24=" + ", ".join(f"{value:#010x}" for value in geometries))
+        print(
+            f"  {label}_records={first_index}..{first_index+nrows-1} "
+            f"signature_offset=+{CH_PROFILE_OFFSET:#x} geometry_offset=+{CH_GEOMETRY_OFFSET:#x} "
+            f"geometry=" + ", ".join(f"{value:#010x}" for value in geometries) + " PASS"
+        )
+
+    # Intermediate 1080p entries 6..9 use a different create_ch signature.
+    for index in range(6, 10):
+        record = table_off + index * CH_STRIDE
+        if u32(blob, record + CH_GEOMETRY_OFFSET) != 0x04380780:
+            raise ValueError(f"intermediate HD create_ch record {index} geometry mismatch")
+        if blob[record + CH_PROFILE_OFFSET : record + CH_PROFILE_OFFSET + 6] != bytes.fromhex("00 01 01 02 01 07"):
+            raise ValueError(f"intermediate HD create_ch record {index} signature mismatch")
+    print("  intermediate_HD_records=6..9 geometry=1920x1080 signature=00 01 01 02 01 07 PASS")
 
     # Exact-target 4K Cine422 encoder/create_ch inventory.
-    # These are stock-state anchors only; the table consumer/callsite mapping
-    # remains a separate requirement before any target patch is considered.
-    row4_profiles = bytes.fromhex(
-        "64 33 01 00 05 07 " * 6
-    )
+    # The consumer compares each 0x28-byte record against the AVC-derived
+    # request fields; this section checks unique row-to-record field matches.
     row4_off = pa_to_offset(ROW_BASE_PA)
-    ch4_off = pa_to_offset(CH4_BASE_PA)
+    ch4_off = table_off + CH_PROFILE_OFFSET
     for index in range(6):
         row_pa = ROW_BASE_PA + index * ROW_STRIDE
         row_off = row4_off + index * ROW_STRIDE
+        record_off = table_off + index * CH_STRIDE
         if u32(blob, row_off) != 4:
             raise ValueError(f"4K AVC row {index} type is not 4")
         if u32(blob, row_off + 4) != 0x08700F00:
             raise ValueError(f"4K AVC row {index} raster is not 3840x2160")
         check_exact(blob, row_off + 0x25, bytes.fromhex("64 33 01 00 05 07"),
                     f"4K stock AVC profile row {index}")
-        check_exact(blob, ch4_off + index * CH_STRIDE,
+        check_exact(blob, record_off + CH_PROFILE_OFFSET,
                     bytes.fromhex("00 01 01 03 05 07"),
-                    f"4K stock create_ch row {index}")
+                    f"4K stock create_ch record {index}")
+
+        # config_create_ch_param compares these record fields to the
+        # selected AVC-derived parameter object. Prove the unique matching
+        # record across all 168 entries, rather than assuming array order.
+        avc_key = (
+            u32(blob, row_off + 0x00),
+            u32(blob, row_off + 0x08),
+            u32(blob, row_off + 0x0C),
+            u32(blob, row_off + 0x10),
+            u32(blob, row_off + 0x14),
+            u32(blob, row_off + 0x04),
+        )
+        matches = []
+        for candidate_index in range(CH_TABLE_COUNT):
+            candidate = table_off + candidate_index * CH_STRIDE
+            create_key = (
+                u32(blob, candidate + 0x00),
+                u32(blob, candidate + 0x04),
+                u32(blob, candidate + 0x08),
+                u32(blob, candidate + 0x0C),
+                u32(blob, candidate + 0x10),
+                u32(blob, candidate + CH_GEOMETRY_OFFSET),
+            )
+            if create_key == avc_key:
+                matches.append(candidate_index)
+        if matches != [index]:
+            raise ValueError(
+                f"4K AVC row {index} does not uniquely map to create_ch record {index}: {matches}"
+            )
+
+    for index in range(5):
+        avc_row_index = 10 + index
+        row_off = row4_off + avc_row_index * ROW_STRIDE
+        record_index = CHHD_FIRST_INDEX + index
+        record_off = table_off + record_index * CH_STRIDE
+        if u32(row_off + 4) != 0x04380780:
+            raise ValueError(f"HD AVC row {avc_row_index} raster is not 1920x1080")
+        if u32(record_off + CH_GEOMETRY_OFFSET) != 0x04380780:
+            raise ValueError(f"HD create_ch record {record_index} raster is not 1920x1080")
+        if blob[record_off + CH_PROFILE_OFFSET:record_off + CH_PROFILE_OFFSET + 6] != bytes.fromhex("00 01 01 03 05 07"):
+            raise ValueError(f"HD create_ch record {record_index} profile mismatch")
+        avc_key = (
+            u32(blob, row_off + 0x00),
+            u32(blob, row_off + 0x08),
+            u32(blob, row_off + 0x0C),
+            u32(blob, row_off + 0x10),
+            u32(blob, row_off + 0x14),
+            u32(blob, row_off + 0x04),
+        )
+        matches = []
+        for candidate_index in range(CH_TABLE_COUNT):
+            candidate = table_off + candidate_index * CH_STRIDE
+            create_key = (
+                u32(blob, candidate + 0x00),
+                u32(blob, candidate + 0x04),
+                u32(blob, candidate + 0x08),
+                u32(blob, candidate + 0x0C),
+                u32(blob, candidate + 0x10),
+                u32(blob, candidate + CH_GEOMETRY_OFFSET),
+            )
+            if create_key == avc_key:
+                matches.append(candidate_index)
+        if matches != [record_index]:
+            raise ValueError(
+                f"HD AVC row {avc_row_index} does not uniquely map to create_ch record {record_index}: {matches}"
+            )
+
     row4_hash = hashlib.sha256(blob[row4_off:row4_off + 6 * ROW_STRIDE]).hexdigest()
-    ch4_hash = hashlib.sha256(blob[ch4_off:ch4_off + 6 * CH_STRIDE]).hexdigest()
+    ch4_hash = hashlib.sha256(blob[table_off:table_off + 6 * CH_STRIDE]).hexdigest()
+    ch4_signature_hash = hashlib.sha256(
+        b"".join(
+            blob[table_off + index * CH_STRIDE + CH_PROFILE_OFFSET:
+                 table_off + index * CH_STRIDE + CH_PROFILE_OFFSET + 6]
+            for index in range(6)
+        )
+    ).hexdigest()
+    chhd_hash = hashlib.sha256(
+        blob[table_off + CHHD_FIRST_INDEX * CH_STRIDE:
+             table_off + (CHHD_FIRST_INDEX + 5) * CH_STRIDE]
+    ).hexdigest()
     if row4_hash != "59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234":
         raise ValueError(f"4K AVC rows 0..5 hash mismatch: {row4_hash}")
-    if ch4_hash != "139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1":
-        raise ValueError(f"4K create_ch rows 0..5 hash mismatch: {ch4_hash}")
+    if ch4_hash != "2b05aa2998744f7e51469720130291d8e4b357d82b6556f9b372921b2f7b1c9b":
+        raise ValueError(f"4K create_ch full-record region hash mismatch: {ch4_hash}")
+    if ch4_signature_hash != "538e3d2bf1bef1356216a8835a4835c57e1941a5b099d0112a1c2d2249266241":
+        raise ValueError(f"4K create_ch signature fields hash mismatch: {ch4_signature_hash}")
+    if chhd_hash != "bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be":
+        raise ValueError(f"HD create_ch full-record region hash mismatch: {chhd_hash}")
     print("cine422_4k_stock_tables:")
     print(f"  avc_rows_pa={ROW_BASE_PA:#010x} va={VA_FILE_BASE + row4_off:#010x} count=6 stride={ROW_STRIDE:#x} raster=3840x2160")
-    print(f"  create_ch_pa={CH4_BASE_PA:#010x} va={VA_FILE_BASE + ch4_off:#010x} count=6 stride={CH_STRIDE:#x}")
-    print(f"  stock_profile_each=64 33 01 00 05 07 sha256={row4_hash} PASS")
-    print(f"  stock_create_ch_each=00 01 01 03 05 07 sha256={ch4_hash} PASS")
+    print(f"  create_ch_table_pa={CH_TABLE_BASE_PA:#010x} signature_pa={CH4_BASE_PA:#010x} "
+          f"records=0..5 count=6 stride={CH_STRIDE:#x}")
+    print(f"  stock_profile_each=64 33 01 00 05 07 avc_sha256={row4_hash} PASS")
+    print(f"  stock_create_ch_full_records_sha256={ch4_hash} signatures_sha256={ch4_signature_hash} PASS")
+    print("  AVC rows 0..5 uniquely map to create_ch records 0..5 across the 168-entry table: PASS")
+    print(f"  HD AVC rows 10..14 uniquely map to create_ch records 10..14 full_sha256={chhd_hash}: PASS")
     expected_mn = (
         0x000F0003, 0x000C0003, 0x000F0003,
         0x000C0003, 0x000C0003, 0x000C0003,
@@ -193,7 +322,7 @@ def main() -> int:
     print("  stock_MN_rows=" + ", ".join(f"{x:#010x}" for x in expected_mn))
     print("  stock_IDR_SL_rows=" + ", ".join(f"{x:#010x}" for x in expected_idr))
     print("  Native 4K stock GOP arrays match reference row-for-row: PASS")
-    print("  Data-layout match only: the target-specific consumer/callsite mapping and encoder behavior remain unverified.")
+    print("  The create_ch table consumer and row-to-record field matching are verified; encoder/YC output behavior remains unverified.")
 
     # The helper at 0x6368C924 fills a subrecord at request+0x3c.
     # Its store [r4,#0x1c] therefore writes request+0x58, which the
