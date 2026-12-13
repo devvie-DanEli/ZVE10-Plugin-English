@@ -361,3 +361,41 @@ The exact-target evidence now separates three things that must not be conflated:
 The actual producer/adapter that populates the pointer-based descriptor consumed by `RcResizeCalc` remains unidentified. The class vtable identity for the manager nodes returned by `0x63DC4BE6` also remains unproven.
 
 **Next static target:** enumerate constructors/initializers and manager registration paths for the sequence-controller objects used by `ResizeCalcSeqCt`, then trace the descriptor producer that populates the pointer at `[this+0xD0]`. If no static edge is present because the owner/descriptor is BSS- or runtime-populated, the next required evidence is a bounded read-only camera snapshot. No camera test is required yet; no code or firmware change is approved.
+
+## 16. RcResizeCalc parameter builder tied to the separate media-descriptor route
+
+The +0xD0 pointer expected by RcResizeCalc is concretely populated by a parameter-builder routine, but the call chain currently found feeds that builder from the generic media/image descriptor route, not from SyncRCCalc.
+
+### 16.1 Builder and parameter storage
+
+ResizeCalcSeqCt at VA 0x63A3DD30 calls a builder at VA 0x63A46D0C (callsite 0x63A3DEE8). The builder prepares a parameter block using a PC-relative base literal:
+
+- literal VA: 0x63A46FB8;
+- literal value: 0x00BF1400;
+- PC-relative base at the corresponding ADD: 0x63A46D20;
+- resulting parameter-block base: 0x64638120.
+
+On its successful path, the builder stores its input descriptor pointer r5 into [0x64638120 + 0xD0]. This is a pointer field, not an inline structure. That shape is consistent with the pointer dereference performed by the RcResizeCalc calculation routines, which load [r4+0xD0] and access the nested descriptor.
+
+The same builder copies/derives additional image parameters into this block and calls virtual/property helpers on its receiver. This gives us a real example of how the pointer-at-+0xD0 layout is produced.
+
+### 16.2 Proven input source for the traced call path
+
+ResizeCalcSeqCt has direct callers at 0x63A4BE8E and 0x63A4BFB4; the relevant normalizer is 0x63A4BF04. That normalizer is called from 0x636EC62C, itself reached by the media descriptor preparation routine 0x636EC69C.
+
+The argument forwarded as ResizeCalcSeqCt's descriptor input originates in the 0x636EC69C stack temporary populated by 0x63CC648A. This matches the descriptor chain already analysed in Section 14. It does not come from the RC_Updt / SyncRCCalc output pointer loaded at [*0x643D88C8 + 0x4968].
+
+Thus the pointer-layout mismatch is explained for this separate path: the media descriptor builder explicitly places a pointer into the internal parameter block. It still does not bridge SyncRCCalc's inline geometry object into that block.
+
+### 16.3 What this adds and what it does not
+
+This confirms that the firmware has a real parameter-block construction path used by the RC resize calculations, rather than relying only on matching vtable slots. However:
+
+- the object passed into the ResizeCalcSeqCt path is manager/service-derived and its dynamic vtable identity is still not fully proved;
+- the parameter block at 0x64638120 is built from the media/image descriptor arguments in this call path;
+- no instruction chain or shared runtime object proves that the 4K aspect-calculation output from SyncRCCalc is the source of this descriptor;
+- it does not prove that the 3:2 selector TBB edit changes the active 4K24/25 RC0/RC1 registers.
+
+Next static target: trace other producers/consumers of the 0x64638120-style RC parameter block and identify whether a second producer takes the SyncRCCalc output as its descriptor input. Also continue resolving the manager node's runtime class. If these are only runtime/BSS-linked, we will need the planned read-only 4K24/25 camera snapshot after preparing a safe capture tool.
+
+Camera test decision: no camera test is needed yet. No changes to the camera, RAM, firmware, settings, or SD card are requested or authorized. Keep the candidate TBB byte untouched.
