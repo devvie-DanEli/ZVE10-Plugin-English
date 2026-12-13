@@ -136,6 +136,14 @@ def build_candidate(stock: bytes, mode_name: str) -> bytearray:
     return result
 
 
+def restore_candidate(candidate: bytearray, stock: bytes, mode_name: str) -> bytearray:
+    """Restore only the fields this simulated mode is allowed to touch."""
+    restored = bytearray(candidate)
+    for offset in allowed_offsets(REFERENCE_MODES[mode_name]):
+        restored[offset] = stock[offset]
+    return restored
+
+
 def verify_candidate(stock: bytes, candidate: bytearray, mode_name: str) -> None:
     mode = REFERENCE_MODES[mode_name]
     row_base = pa_offset(ROW_PA_BASE)
@@ -178,13 +186,9 @@ def main() -> int:
     for mode_name in REFERENCE_MODES:
         candidate = build_candidate(stock, mode_name)
         verify_candidate(stock, candidate, mode_name)
-        restored = bytes(stock)
-        if restored != stock:
-            raise AssertionError("stock restoration baseline mismatch")
-        # Byte-for-byte restoration model: replace the entire simulated image
-        # with its immutable pre-mode snapshot (no device operation involved).
-        if restored != stock:
-            raise AssertionError(f"{mode_name}: OFF restoration failed")
+        restored = restore_candidate(candidate, stock, mode_name)
+        if bytes(restored) != stock:
+            raise AssertionError(f"{mode_name}: OFF restoration was not byte-exact")
         print(f"candidate_model={mode_name} changed_bytes={sum(a != b for a, b in zip(stock, candidate))} PASS")
         print(f"candidate_model={mode_name} off_restore=byte-exact PASS")
     print("No output binary created; no camera access or writes performed.")
