@@ -21,14 +21,23 @@ The target's AVC row table starts at PA `0x03E8A620`, stride `0x64`. Rows 10–1
 
 Every one has raster word `0x04380780` (1920×1080), quality 13. Row 10 confirms the encoder has a native 1080p59.94 record. It does **not** prove that the sensor/YC path feeding it is 6K oversampled at 59.94p.
 
-## 2. create_ch table candidates
+## 2. create_ch table consumer — verified
 
-The following bases have the expected six-byte record signature `00 01 01 03 05 07` in every expected record:
+The full `config_create_ch_param` table starts at PA `0x03E8EFA4` (file offset `0x008C8FA4`), with 168 records at stride `0x28`.
 
-- 4K candidate: PA `0x03E8EFC0`, six records, stride `0x28`.
-- HD candidate: PA `0x03E8F150`, five records, stride `0x28`.
+Its table base is resolved by the ZV-E10 consumer at file offset `0x004377CC`:
+- `LDR r7,[PC,#0x2D8]` at `0x00437824` loads the literal at `0x00437B00` (`0x00491768`).
+- `ADD r7,PC` at `0x00437838` uses PC `0x0043783C`.
+- The resolved file target is `0x00491768 + 0x0043783C = 0x008C8FA4`, matching the exact full table base.
+- The loop at `0x00437980` advances by `0x28` and terminates at `0xA8` (168) records.
 
-Their offsets from the AVC row table (`+0x49A0` and `+0x4B30`) match the established A6400/A7C layouts. They remain candidates until their ZV-E10 call sites are cross-referenced to the corresponding row groups.
+Each full record stores width/height at `+0x18/+0x1A` and the six-byte profile at `+0x1C`. Thus:
+- 4K profile-field address PA `0x03E8EFC0` is full record 0 + `0x1C`.
+- HD profile-field address PA `0x03E8F150` is full record 10 + `0x1C`.
+
+Rows 0–5 in the AVC table uniquely match full create-channel records 0–5 across all 168 records, using the six fields consumed by `config_create_ch_param`. All six records are 3840×2160. HD AVC rows 10–14 uniquely match create-channel records 10–14; records 6–9 are a separate 1080p profile family. The earlier claim that 4K record 5 had 1080p geometry was an offset error: it treated the profile-field address as a full-record base and read the next record's width/height.
+
+Hashes for the exact full-record regions and the field-by-field consumer map are documented in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md). The read-only validator now checks the LDR/ADD-PC target, consumer loop, dimensions, signatures, and unique mapping.
 
 ## 3. IMOLA input-format and stride sites
 
@@ -317,7 +326,7 @@ Separate ZV-E10 sensor-pipeline work documents 6000×4000 active sensor geometry
 
 1. Trace the source object passed to `0x6374AE88` and resolve its backing records for the three serialized SSYC indices.
 2. Locate the real ZV-E10 `sfmc_enc_codec_video` input-chroma assignment and trace its caller into IMOLA start.
-3. Cross-reference the create_ch candidate tables and the APL0 candidate through their actual consumers.
+3. The create_ch consumer and AVC-row mapping are now verified; continue tracing the APL0 candidate through its own consumer and complete the AVC-row caller/request-object path.
 4. Build target-locked Unicorn/ARM replays for each confirmed code patch, including stock → ON → OFF restoration and firmware-mismatch refusal.
 5. Prove the movie-mode 6K-to-1080p59.94 sensor/YC route and frame timing. Only then consider a separate live-validation review.
 
@@ -632,7 +641,7 @@ Reference verifier/results:
 
 The upstream AlphaPrism source implements the 6K-oversampled-to-1080p mode as a target-specific pipeline change, not an encoder-row-only patch. Its ILCE-6400 and ILCE-7C builds carry nine per-target HD bypass sites covering SSYC memory/compression fields, APL0 bypass and IMOLA chroma/input width. The ILCE-6100 and ILCE-7RM4A branches explicitly compile with `CINE_NO_HD1080`; the ILCE-7M3 has a separate 1080p24/25/30 uncompressed 4:2:2 pipeline rather than the A6400 6K-to-1080 path.
 
-This comparison reinforces the ZV-E10-specific blocker: the HD encoder row table and create_ch table shape alone are not enough. The current ZV-E10 audit has not yet mapped all three runtime SSYC fields or APL0, and its native 59.94 receiver profiles do not contain a 6K-class rectangle. Do not transplant A6400 or A7C addresses, and do not treat the A6100 branch as proof of ZV-E10 behavior.
+This comparison reinforces the remaining ZV-E10-specific pipeline blocker: although the native 4K AVC/create_ch consumer mapping is now verified, the runtime SSYC fields, APL0 role, and native YC input format are not fully mapped. The native 59.94 receiver profiles also do not contain a 6K-class rectangle. Do not transplant A6400 or A7C addresses, and do not treat the A6100 branch as proof of ZV-E10 behavior.
 
 Source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
 
