@@ -152,9 +152,24 @@ The concrete payload wrapper is RTTI-identified as `VEF::PathProcessPrms`:
 - Vtable +0x08: 0x63D04260, returns `[this+0x0C]` (payload pointer).
 - Vtable +0x14: 0x63D04264, stores the supplied pointer at `[this+0x0C]`.
 
-This closes the immediate selector-input question: it is not derived directly from a sensor mode key or from the VEF table index. It comes from the first u16 in a `PathProcessPrms` payload supplied to PathManager. The code that creates/populates that payload, and the meaning of its first-u16 values at the user-facing movie-setting level, are still open. Values 3/4, 7, and 11 must continue to be treated as internal VEF selector keys, not as camera menu setting numbers.
+This closes the immediate selector-input question: it is not derived directly from a sensor mode key or from the VEF table index. It comes from the first u16 in a `PathProcessPrms` payload supplied to PathManager. The VEF SetPath command that consumes this parameter is now identified below, but the code that constructs/populates the payload and the meaning of its first-u16 values at the user-facing movie-setting level are still open. Values 3/4, 7, and 11 must continue to be treated as internal VEF selector keys, not as camera menu setting numbers.
 
 The read-only validator now checks the PathProcessPrms RTTI name, vtable typeinfo pointer and getter/setter slots, both getter/setter function bodies, the PathManager vtable +0x18 pointer, and the PathManager instructions that read the payload pointer and copy the first u16 to +0x14F4. Those signatures were added against the exact uploaded av-cam.bin. No full execution of the validator script is claimed yet.
+
+### 4.4.1 VefPathCmdSetPath is the caller of this selector path
+
+The immediate caller chain is now mapped statically:
+
+- RTTI identifies `VEF::VefPathCmdSetPath` as `N3VEF17VefPathCmdSetPathE` at VA 0x63F59D04. Its typeinfo record is at 0x645B4728 and its vtable address point is 0x64585C70.
+- Its vtable +0x14 entry at 0x64585C84 is Thumb pointer 0x6375E569, targeting method 0x6375E568.
+- That method preserves its incoming r1 parameter object and calls wrapper 0x63D01E14 at 0x6375E658.
+- The wrapper obtains the PathManager object through 0x63D0420A, then dispatches PathManager vtable +0x18 (0x63D04114), passing the original r1 parameter object through unchanged.
+- PathManager +0x18 calls that object's vtable +0x08 getter, reads the first u16 at the returned payload pointer, writes it to `PathManager+0x14F4`, uses it to index the PathProcess object array, and passes the same key to the VEF selector 0x63761E68.
+
+This confirms the internal selector key is supplied through the `PathProcessPrms`-style parameter of the VEF `SetPath` command. It is therefore a VEF path-selection key, not a sensor-provider key and not a camera-menu movie-setting number by itself. The selected PathProcess implementation and the code that constructs/populates the payload's first u16 are still unresolved. In particular, this path alone does not prove which selector table is used by stock 1080p59.94 movie recording.
+
+The read-only validator now checks the `VefPathCmdSetPath` RTTI name/typeinfo/vtable entry and method callsite, wrapper's virtual +0x18 dispatch, PathManager RTTI/vtable entry, PathProcessPrms getter path, selector-field store, and final call to 0x63761E68. The signatures were independently checked against the exact uploaded av-cam.bin; the complete validator script has still not been executed end-to-end.
+
 
 ### 4.5 Selector 11 has a separate eight-record allocation table
 
