@@ -56,7 +56,7 @@ Current status remains **not deployable**: the three ZV-E10 runtime SSYC fields 
 
 ## ADF YC stocker follow-up
 
-A target-specific static trace now identifies the ProcPinCtrlYc vtable, PinStockerInit / StockEntry paths, GetYcRecordingState, and the ten-entry 0x84-byte stocker ring. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md). The ring is a source-owner lead, not yet proven to be the three Cine422 SSYC source fields. The separate 0x120-byte property-key-0x11 payload consumed by the SSYC serializer remains unresolved.
+A target-specific static trace now identifies the ProcPinCtrlYc vtable, PinStockerInit / StockEntry paths, GetYcRecordingState, and the ten-entry 0x84-byte stocker ring. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md). The ring is a source-owner lead, not yet proven to be the three Cine422 SSYC source fields. The actual out_pin0_send producer is now identified as an inline block in SystemCmdSysv::Execute: it retrieves native YUVInfo under property key 0x11 and serializes slots 1 and 2, but the source record's backing values and the three Cine422 SSYC patch words remain unresolved.
 
 The ZV-E10 IMOLA input_image_chroma setter is now high-confidence mapped at PA 0x0368C976. Its caller proves the output-buffer offset (request +0x3c), and the open-parameter diagnostic confirms that the store lands at input_image_chroma (request +0x58). The stock instruction forces zero; the reference-style candidate changes it to one. Target-specific replay and recording validation are still outstanding. The 1080p59.94 encoder row is confirmed, but the full-sensor 6K-to-1080p59.94 producer path is not.
 
@@ -65,7 +65,7 @@ The ZV-E10 IMOLA input_image_chroma setter is now high-confidence mapped at PA 0
 
 The actual target call path is documented in [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md). In brief, 0x6368E848 builds the IMOLA open parameters, calls 0x6368C924 with an output record at request +0x3c, and later passes that same request base to the diagnostic at 0x6368CFFC. The helper's store at 0x6368C978 therefore writes request +0x58, which the diagnostic identifies as input_image_chroma. The instruction at 0x6368C976 currently sets zero. This is a real target-specific chroma setter, not merely a matching offset signature.
 
-The matching IMOLA InputBufferWidth ×2 site remains a candidate pending full function/caller replay. The APL0 site remains an unconfirmed signature candidate. The 0x120-byte VDF key-0x11 input-command properties are not yet linked to the producer's out_pin0_send source property, and the 10-entry ADF YC stocker is a separate source-owner lead rather than a proven SSYC patch target.
+The matching IMOLA InputBufferWidth ×2 site remains a candidate pending full function/caller replay. The APL0 site remains an unconfirmed signature candidate. The 0x120-byte VDF key-0x11 input-command properties built through +0xB80/+0xB88/+0xB90 are separate paths and are not the producer's out_pin0_send property source. The actual producer-side key-0x11 retrieval and serializer callsites are now documented and signature-checked; the backing fields and their connection to the ADF YC stocker remain open.
 
 
 ## Exact target inputs: current state
@@ -131,3 +131,8 @@ On 2026-12-13, the uploaded av-cam.bin SHA-256 was rechecked and matched the ups
 ## SSYC key-0x11 property accessor ownership
 
 The previously unknown owner of the +0xB80/+0xB88/+0xB90 virtual slots used by the VDF key-0x11 payload builder is now identified at the RTTI/vtable level: the target contains a concrete `VDF::SubsystemAccessor` vtable at 0x6458F438 implementing those slots. The slot targets are 0x63DFE5DE, 0x63DFDCC4 and 0x63AE1AA4. The read-only validator now checks the RTTI names, vtable slots, callsites and target signatures. This still does not prove that this VDF payload is the same property map consumed by the separate out_pin0_send SSYC serializer; see [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md).
+
+
+## Actual producer-side SSYC source path
+
+The inline `out_pin0_send` block in `VDF::SystemCmdSysv::Execute` is now distinguished from the separate input-command property builders. The producer reads native YUVInfo through MsgAccessor key 0x11 / helper 0x63CE259A, serializes source slots 1 and 2 with 0x6374AE88, and sends via output registration indices 2 and 3. The local validator checks ten corresponding code signatures against the exact uploaded firmware. This establishes code path and callsites, not the live values of the source records or the three Cine422 SSYC patch fields. The +0xB80/+0xB88/+0xB90 SubsystemAccessor vtable finding applies to the separate input-command builders only. See [ADF_STOCKER_TRACE.md](ADF_STOCKER_TRACE.md) and [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
