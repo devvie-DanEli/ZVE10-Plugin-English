@@ -259,6 +259,38 @@ This closes the static key-to-class mapping for the two previously identified pa
 
 The validator now checks the PathManager +0x08 table-install method, resolves its PC-relative table address, verifies all 16 table entries and table hash, resolves the key-7 and key-11 object addresses from the VEF initializer's own PC-relative loads, and checks the associated constructor and registration callsites. These are byte/table checks against the exact uploaded firmware. The complete validator is still not reported as executed end-to-end.
 
+### 4.8 Complete static PathManager key-to-PathProcess map (keys 0–14)
+
+The same 16-entry `PathManager+0x04` table at 0x645B4898 resolves all 15 distinct process objects. For each entry, the VEF initializer constructs the object at the listed global address; each constructor sets the vtable whose RTTI name and `SetPath` virtual method are shown below.
+
+| Key | PathProcess class | Static object | Constructor | SetPath vtable +0x0C |
+|---:|---|---:|---:|---:|
+| 0 | `PathProcessIdle` | 0x642572A8 | 0x63760CD4 | 0x63CFC502 |
+| 1 | `PathProcessNoMem` | 0x64257E7C | 0x63760CF4 | 0x63CFD63A |
+| 2 | `PathProcessDaterec` | 0x64257630 | 0x63760D14 | 0x6374E1F8 |
+| 3 | `PathProcessColorbar` | 0x64257E84 | 0x63760D34 | 0x6374CC1C |
+| 4 | `PathProcessNoRec` | 0x642592AC | 0x63760D54 | 0x63751284 |
+| 5 | `PathProcessMap` | 0x64256F2C | 0x63760DC8 | 0x6374EAC0 |
+| 6 | `PathProcessMapDowncon` | 0x64257A40 | 0x63760E1C | 0x63750380 |
+| 7 | `PathProcessDowncon` | 0x6425762C | 0x63760E3C | 0x6374E324 |
+| 8 | `PathProcessScroll` | 0x64257E74 | 0x63760E5C | 0x63CFE67E |
+| 9 | `PathProcessZoom` | 0x64258914 | 0x63760E7C | 0x63753360 |
+| 10 | `PathProcessCompressScroll` | 0x64256590 | 0x63760EE0 | 0x6374D27C |
+| 11 | `PathProcessMapDownconHd` | 0x642572AC | 0x63760F44 | 0x63750ECC |
+| 12 | `PathProcessExtVinDvCam` | 0x64257628 | 0x63760F84 | 0x63D03610 |
+| 13 | `PathProcessExtVinResize` | 0x64257E80 | 0x63760FA4 | 0x63D03610 |
+| 14 | `PathProcessExtVoutDvCam` | 0x64256F28 | 0x63760FC4 | 0x63D03610 |
+| 15 | alias of key 0 | 0x642572A8 | — | — |
+
+The class identities are read from the actual vtable RTTI links, not inferred from the constructor names. For the three non-simple constructors at keys 4, 9 and 10, their primary vtable stores were separately followed through their PC-relative literal references; all three resolve to the vtables shown by the table. The remaining constructors use the same base-constructor/vtable-slot pattern and their computed slots resolve to the corresponding RTTI-backed vtables.
+
+Keys 12–14 are the external DvCam input/resize/output process classes. Their `SetPath` virtual slot +0x0C points to the shared function 0x63D03610, whose body returns zero immediately. This statement is limited to that virtual slot; it does not establish that these classes are globally inert or lack other functionality. Key 13 is constructed with four additional integer arguments (10, 11, 12, 13); key 12 receives argument 9; key 14 receives arguments 7 and 8. Those values are constructor configuration arguments, not demonstrated menu-setting identifiers.
+
+The validator now checks, for keys 0–14, the initializer's constructor BL instruction, constructor prologue, constructor's vtable slot value, RTTI typeinfo link/name, vtable +0x0C method pointer, and PathManager table entry. It also checks key 15's alias to key 0. The complete validator is still not claimed as executed end-to-end.
+
+**Relevance to Cine422:** this fully explains the static PathManager dispatch namespace, but the PathProcess key does not equal an IMX284 provider key or a camera-menu movie-mode ID. The code that creates the `PathProcessPrms` first-u16 payload is still not identified. Until that producer and its callers are traced, this complete class inventory cannot determine whether the movie-recording path uses keys 5/6/7/11 or another process. The 0x3FE and 0x294 records in selector 11 remain candidates only, not proof of a normal movie recording route.
+
+
 **What remains unresolved:** the producer of the `PathProcessPrms` payload's first u16 and the mapping from the VEF `SetPath` command to the stock camera's movie-recording state. We can now say what class keys 7 and 11 select, but not which key stock 1080p59.94 recording sends or whether it invokes either path. The mapping to the user-facing recording mode remains the gate.
 
 
