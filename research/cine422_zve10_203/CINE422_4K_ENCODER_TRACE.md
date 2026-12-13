@@ -41,7 +41,7 @@ That six-byte stock sequence matches the upstream Cine422 reference's `CH_STK`. 
 
 A deeper byte-level inspection of the six-record create-channel candidate at PA `0x03E8EFC0` found that its `+0x24` geometry word is not uniform: records 0–4 are `0x08700F00` (3840×2160), while record 5 is `0x04380780` (1920×1080). The separate five-record HD candidate at `0x03E8F150` has `0x04380780` in all five records.
 
-This does not identify record 5's function or establish the caller mapping. It does mean the six matching stock signatures must not be described as six proven 4K channel counterparts to AVC rows 0–5. See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) for the exact per-record values and the limits of this inference. The read-only validator now checks this geometry sequence as well as signatures and hashes.
+The AlphaPrism reference explicitly pairs six AVC rows with six create-channel records by index, and its target builds use the same `+0x49A0` relative table offset. This strengthens the six-entry block as the candidate to investigate, but does not prove the ZV-E10 consumer path. Record 5's 1080p geometry could be an auxiliary channel associated with the sixth AVC row; that remains a hypothesis. Keep record 5 in the analysis rather than omitting it, and map its actual consumer before writing any values. See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) and [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md). The read-only validator checks the geometry sequence as well as signatures and hashes.
 
 ## 3. What the upstream Cine422 4K modes would change
 
