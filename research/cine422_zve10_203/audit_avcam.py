@@ -905,6 +905,47 @@ def main() -> int:
     print("  VEF initializer constructs PathProcessDowncon and PathProcessMapDownconHd, then registers both.")
     print("  Registration helper stores a linked-list node; this proves subsystem registration, not active movie-mode selection.")
 
+
+    print("pathmanager_key_to_static_pathprocess_object_map:")
+    check_exact(blob, va_to_offset(0x63760B04),
+                bytes.fromhex("70 b5 06 46 11 4b 00 f5 a6 55 00 24 7b 44 43 60"),
+                "PathManager +0x08 installs static PathProcess lookup table")
+    process_table_va = thumb_add_pc(0x63760B10, thumb_ldr_literal(0x63760B08, 0x44))
+    if process_table_va != 0x645B4898:
+        raise ValueError(f"PathManager PathProcess table base mismatch: {process_table_va:#010x}")
+    expected_process_objects = (
+        0x642572A8, 0x64257E7C, 0x64257630, 0x64257E84,
+        0x642592AC, 0x64256F2C, 0x64257A40, 0x6425762C,
+        0x64257E74, 0x64258914, 0x64256590, 0x642572AC,
+        0x64257628, 0x64257E80, 0x64256F28, 0x642572A8,
+    )
+    actual_process_objects = tuple(u32(blob, va_to_offset(process_table_va + i * 4)) for i in range(16))
+    if actual_process_objects != expected_process_objects:
+        raise ValueError(f"PathManager ProcessPrms key table mismatch: {actual_process_objects!r}")
+    process_table_hash = hashlib.sha256(
+        blob[va_to_offset(process_table_va):va_to_offset(process_table_va) + 16 * 4]
+    ).hexdigest()
+    if process_table_hash != "d715f444f3878f74a1ac063d4ba54cb6d5faf87ee9a85ff916274f6cefcccdc6":
+        raise ValueError(f"PathManager ProcessPrms table SHA-256 mismatch: {process_table_hash}")
+    # The VEF initializer loads each static object address from a PC-relative
+    # literal, registers the preceding object, then constructs the next one.
+    key7_object = thumb_add_pc(0x63761120, thumb_ldr_literal(0x6376111A, 0x114))
+    key11_object = thumb_add_pc(0x63761178, thumb_ldr_literal(0x63761172, 0xDC))
+    if key7_object != expected_process_objects[7] or key11_object != expected_process_objects[11]:
+        raise ValueError("PathProcess key 7/11 initializer object address mismatch")
+    check_exact(blob, va_to_offset(0x63761128), bytes.fromhex("ff f7 88 fe"),
+                "PathProcessDowncon constructor call at key-7 object")
+    check_exact(blob, va_to_offset(0x63761180), bytes.fromhex("ff f7 e0 fe"),
+                "PathProcessMapDownconHd constructor call at key-11 object")
+    check_exact(blob, va_to_offset(0x63761138), bytes.fromhex("80 f3 34 fd"),
+                "key-7 Downcon object registration helper call")
+    check_exact(blob, va_to_offset(0x63761190), bytes.fromhex("80 f3 08 fd"),
+                "key-11 MapDownconHd object registration helper call")
+    print(f"  PathManager +0x08 installs object table 0x{process_table_va:08x}; 16 entries/hash: PASS")
+    print(f"  key 7 -> {key7_object:#010x} -> PathProcessDowncon constructor 0x63760E3C: PASS")
+    print(f"  key 11 -> {key11_object:#010x} -> PathProcessMapDownconHd constructor 0x63760F44: PASS")
+    print("  Key 15 aliases key 0. Other key-to-class identities are not inferred in this check.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
