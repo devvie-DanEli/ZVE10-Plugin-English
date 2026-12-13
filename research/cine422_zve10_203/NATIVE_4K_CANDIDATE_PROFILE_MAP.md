@@ -64,3 +64,17 @@ The 8-bit 4:2:2 reference mode keeps predictive GOP semantics and uses the row's
 - Encoder table inventory: [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md)
 - Create-channel geometry and interpretation: [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md)
 - Reference model comparison: [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md)
+
+## Offline candidate-model result (2026-12-14)
+
+A reference-only model was added as [model_native_4k_candidates.py](model_native_4k_candidates.py). It verifies the pinned image identity, all six baseline AVC profile/GOP records, the six create-channel stock signatures and geometry, then applies each profile to an in-memory copy only. No firmware image is written and no camera is contacted.
+
+The model was exercised against the exact uploaded `av-cam.bin`:
+
+| Candidate model | Bytes changed in the in-memory copy | OFF restoration |
+|---|---:|---|
+| 4K 10-bit 4:2:0 | 48 | <badge color="success">Byte-exact PASS</badge> |
+| 4K 10-bit 4:2:2 All-Intra | 78 | <badge color="success">Byte-exact PASS</badge> |
+| 4K 8-bit 4:2:2 | 24 | <badge color="success">Byte-exact PASS</badge> |
+
+The byte counts report differences from stock, not the number of bytes written to a device. This is a table-state and restoration model only. It does not emulate the ZV-E10's native encoder, YC/SSYC data producer, input-buffer format, sensor cadence, or an H.264 bitstream. The next hard gate remains the ZV-E10 AVC/create-channel consumer mapping and target-specific ARM instruction replay.
