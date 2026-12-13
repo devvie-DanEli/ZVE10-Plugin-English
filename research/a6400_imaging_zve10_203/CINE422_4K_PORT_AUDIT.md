@@ -128,3 +128,38 @@ An exact row-field comparison against the pinned image shows that create-channel
 In particular, indices 0–5 match exactly across the two table families and all describe 3840×2160 rows. Indices 93 onward diverge between the tables, so the index alignment must not be generalized beyond the verified 0–92 range.
 
 **What remains unknown:** the request-object producer and its state values have not yet been traced far enough to map each visible 4K recording option to the resulting AVC and create-channel indices. The fact that the first six records align and are directly consumed does not establish whether a given menu selection resolves to index 0, 1, 2, 3, 4, or 5, nor does it establish that the A6400's 4:2:2 profile bytes are accepted by the ZV-E10 encoder.
+
+
+## 7. Mode-match fields and reproducible audit
+
+The AVC resolver compares the runtime encoder-parameter object against each AVC row before storing the selected row pointer. The exact comparison pairs are:
+
+| AVC row field | Runtime parameter-object field |
+|---|---|
+| row `+0x08` | object `+0x6F8` (32-bit) |
+| row `+0x06` | object `+0x6EE` (16-bit) |
+| row `+0x04` | object `+0x6EC` (16-bit) |
+| row `+0x0C` | object `+0x704` (32-bit) |
+| row `+0x10` | object `+0x700` (32-bit) |
+| row `+0x14` | object `+0x718` (32-bit) |
+
+The resolver first clears object fields `+0x7E0/+0x7E4/+0x7E8`, walks the AVC table in `0x64)-byte steps, stops at type `0x16`, and on a match stores the selected row pointer into `+0x7E0`. This closes the selection mechanism but not the runtime values of the six request fields.
+
+The create-channel wrapper uses its request object separately. Its table-row match compares these pairs:
+
+| Create-channel row field | Request object field |
+|---|---|
+| row `+0x00` | request `+0x14` |
+| row `+0x08` | request `+0x20` |
+| row `+0x0C` | request `+0x1C` |
+| row `+0x10` | request `+0x34` |
+| row `+0x18` | request `+0x08` (16-bit) |
+| row `+0x1A` | request `+0x0A` (16-bit) |
+
+The wrapper's principal candidate scan begins at index 4 and advances through the `0xA8)-record table; secondary matching passes can scan from index 0. It calls helper `0x639FD6F4` to materialize the channel record and invokes the AVC resolver at `0x639FB080` as part of the same parameter-build routine. These comparisons identify the exact state fields needed for the next trace; they do not reveal their live values for the ZV-E10 4K24/25 menu states.
+
+### Offline validator
+
+The read-only script [`audit_cine422_zve10_203.py`](audit_cine422_zve10_203.py) is pinned to the exact ZV-E10 2.03 image SHA-256. It checks the six 4K AVC rows, the AVC sentinel index, the complete 168-row create-channel table, the first 93 cross-table field alignments, and SHA-256 hashes of the three audited code windows. It was rerun against the supplied `av-cam.bin` and passed every structural/hash check.
+
+The script intentionally does **not** validate menu-selected runtime indices or prove 4:2:2 clips can be encoded. It fails closed on a different firmware image or changed code/data windows.
