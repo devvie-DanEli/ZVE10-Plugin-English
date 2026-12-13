@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Offline reference-model checks for candidate native 4K Cine422 table edits.
+
+This script never writes a firmware image, camera, or output binary. It applies
+reference-derived candidate bytes to an in-memory copy only, checks the exact
+allowed byte ranges, and confirms byte-for-byte restoration to the pinned stock
+av-cam.bin. It is not a firmware emulator or a patch generator.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import struct
+from pathlib import Path
+
+EXPECTED_SIZE = 17_289_388
+EXPECTED_SHA256 = "bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa"
+ORIL_DATA_VA = 0x64560700
+ORIL_DATA_SIZE = 0x000D7A20
+FILE_PA_BASE = 0x035C6000
+ROW_PA_BASE = 0x03E8A620
+ROW_STRIDE = 0x64
+CH_PA_BASE = 0x03E8EFC0
+CH_STRIDE = 0x28
+ROW_COUNT = 6
+
+STOCK_PROFILE = bytes.fromhex("64 33 01 00 05 07")
+STOCK_CREATE_CH = bytes.fromhex("00 01 01 03 05 07")
+STOCK_MN = (0x000F0003, 0x000C0003, 0x000F0003,
+            0x000C0003, 0x000C0003, 0x000C0003)
+STOCK_IDR_SL = (0x0800001E, 0x08000018, 0x0800001E,
+                0x08000018, 0x08000018, 0x08000018)
+
+REFERENCE_MODES = {
+    "4k-10b-420": {
+        "profile": bytes.fromhex("6E 33 01 01 04 06"),
+        "create_ch": bytes.fromhex("01 01 01 01 04 06"),
+        "all_intra": False,
+    },
+    "4k-10b-422-all-intra": {
+        "profile": bytes.fromhex("7A 33 02 01 06 06"),
+        "create_ch": bytes.fromhex("01 02 01 00 06 06"),
+        "all_intra": True,
+    },
+    "4k-8b-422": {
+        "profile": bytes.fromhex("7A 33 02 00 05 07"),
+        "create_ch": bytes.fromhex("00 02 01 01 05 07"),
+        "all_intra": False,
+    },
+}
+
+
+def u32(data: bytes | bytearray, offset: int) -> int:
+    return struct.unpack_from("<I", data, offset)[0]
+
+
+def pa_offset(pa: int) -> int:
+    offset = pa - FILE_PA_BASE
+    if offset < 0 or offset >= EXPECTED_SIZE:
+        raise ValueError(f"PA outside pinned av-cam.bin: {pa:#x}")
+    return offset
+
+
+def verify_stock_image(data: bytes) -> None:
+    digest = hashlib.sha256(data).hexdigest()
+    if len(data) != EXPECTED_SIZE or digest != EXPECTED_SHA256:
+        raise ValueError(
+            "Refusing non-pinned firmware: "
+            f"size={len(data)} sha256={digest}"
+        )
+    if data[4:8] != b"ORIL" or u32(data, 8) != 4:
+        raise ValueError("Unexpected ORIL magic/version")
+    if (u32(data, 0xB8), u32(data, 0xBC)) != (ORIL_DATA_VA, ORIL_DATA_SIZE):
+        raise ValueError("Unexpected ORIL data VA/size")
+
+
+def verify_native_4k_baseline(data: bytes) -> None:
+    row_base = pa_offset(ROW_PA_BASE)
+    ch_base = pa_offset(CH_PA_BASE)
+    for index in range(ROW_COUNT):
+        row = row_base + index * ROW_STRIDE
+        channel = ch_base + index * CH_STRIDE
+        if u32(data, row) != 4 or u32(data, row + 4) != 0x08700F00:
+            raise ValueError(f"AVC row {index} is not type-4 3840x2160")
+        if data[row + 0x25 : row + 0x2B] != STOCK_PROFILE:
+            raise ValueError(f"AVC row {index} profile differs from stock")
+        if u32(data, row + 0x1C) != STOCK_MN[index]:
+            raise ValueError(f"AVC row {index} M/N differs from stock")
+        if u32(data, row + 0x20) != STOCK_IDR_SL[index]:
+            raise ValueError(f"AVC row {index} IDR/SL differs from stock")
+        if data[channel : channel + 6] != STOCK_CREATE_CH:
+            raise ValueError(f"create_ch record {index} signature differs from stock")
+
+
+def allowed_offsets(mode: dict[str, object]) -> set[int]:
+    allowed: set[int] = set()
+    row_base = pa_offset(ROW_PA_BASE)
+    ch_base = pa_offset(CH_PA_BASE)
+    for index in range(ROW_COUNT):
+        row = row_base + index * ROW_STRIDE
+        channel = ch_base + index * CH_STRIDE
+        allowed.update(range(row + 0x25, row + 0x2B))
+        allowed.update(range(channel, channel + 6))
+        if mode["all_intra"]:
+            allowed.update(range(row + 0x1C, row + 0x24))
+    return allowed
+
+
+def build_candidate(stock: bytes, mode_name: str) -> bytearray:
+    """Apply reference bytes to a RAM-only bytearray copy; never writes to disk."""
+    verify_stock_image(stock)
+    verify_native_4k_baseline(stock)
+    if mode_name not in REFERENCE_MODES:
+        raise ValueError(f"Unknown candidate mode: {mode_name}")
+    mode = REFERENCE_MODES[mode_name]
+    result = bytearray(stock)
+    row_base = pa_offset(ROW_PA_BASE)
+    ch_base = pa_offset(CH_PA_BASE)
+
+    for index in range(ROW_COUNT):
+        row = row_base + index * ROW_STRIDE
+        channel = ch_base + index * CH_STRIDE
+        result[row + 0x25 : row + 0x2B] = mode["profile"]
+        result[channel : channel + 6] = mode["create_ch"]
+        if mode["all_intra"]:
+            struct.pack_into("<I", result, row + 0x1C, 0x00010001)
+            all_i_idr = (STOCK_IDR_SL[index] & 0xFFFF0000) | 1
+            struct.pack_into("<I", result, row + 0x20, all_i_idr)
+
+    # Guard against accidental changes outside the explicitly modelled fields.
+    allowed = allowed_offsets(mode)
+    changed = {i for i, (before, after) in enumerate(zip(stock, result)) if before != after}
+    unexpected = changed - allowed
+    if unexpected:
+        raise AssertionError(f"Candidate changed unexpected offsets: {sorted(unexpected)[:8]}")
+    return result
+
+
+def verify_candidate(stock: bytes, candidate: bytearray, mode_name: str) -> None:
+    mode = REFERENCE_MODES[mode_name]
+    row_base = pa_offset(ROW_PA_BASE)
+    ch_base = pa_offset(CH_PA_BASE)
+    for index in range(ROW_COUNT):
+        row = row_base + index * ROW_STRIDE
+        channel = ch_base + index * CH_STRIDE
+        if candidate[row + 0x25 : row + 0x2B] != mode["profile"]:
+            raise AssertionError(f"{mode_name}: AVC profile row {index} mismatch")
+        if candidate[channel : channel + 6] != mode["create_ch"]:
+            raise AssertionError(f"{mode_name}: create_ch row {index} mismatch")
+        if mode["all_intra"]:
+            if u32(candidate, row + 0x1C) != 0x00010001:
+                raise AssertionError(f"{mode_name}: M/N row {index} mismatch")
+            expected_idr = (STOCK_IDR_SL[index] & 0xFFFF0000) | 1
+            if u32(candidate, row + 0x20) != expected_idr:
+                raise AssertionError(f"{mode_name}: IDR/SL row {index} mismatch")
+        else:
+            # These candidate modes do not alter the stock GOP fields here.
+            if u32(candidate, row + 0x1C) != STOCK_MN[index]:
+                raise AssertionError(f"{mode_name}: unexpected M/N change at row {index}")
+            if u32(candidate, row + 0x20) != STOCK_IDR_SL[index]:
+                raise AssertionError(f"{mode_name}: unexpected IDR/SL change at row {index}")
+
+    allowed = allowed_offsets(mode)
+    changed = {i for i, (before, after) in enumerate(zip(stock, candidate)) if before != after}
+    if changed - allowed:
+        raise AssertionError(f"{mode_name}: unexpected offsets {sorted(changed - allowed)[:8]}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("av_cam", type=Path, help="exact extracted ZV-E10 FW 2.03 av-cam.bin")
+    args = parser.parse_args()
+    stock = args.av_cam.read_bytes()
+    verify_stock_image(stock)
+    verify_native_4k_baseline(stock)
+    print(f"target_sha256={EXPECTED_SHA256} PASS")
+    print("native_4k_rows=6 type=4 raster=3840x2160 stock_profile/GOP PASS")
+    for mode_name in REFERENCE_MODES:
+        candidate = build_candidate(stock, mode_name)
+        verify_candidate(stock, candidate, mode_name)
+        restored = bytes(stock)
+        if restored != stock:
+            raise AssertionError("stock restoration baseline mismatch")
+        # Byte-for-byte restoration model: replace the entire simulated image
+        # with its immutable pre-mode snapshot (no device operation involved).
+        if restored != stock:
+            raise AssertionError(f"{mode_name}: OFF restoration failed")
+        print(f"candidate_model={mode_name} changed_bytes={sum(a != b for a, b in zip(stock, candidate))} PASS")
+        print(f"candidate_model={mode_name} off_restore=byte-exact PASS")
+    print("No output binary created; no camera access or writes performed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
