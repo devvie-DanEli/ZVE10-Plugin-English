@@ -211,3 +211,8 @@ This narrows the command-flow investigation but does not change the 1080p60 conc
 
 
 The newly added VEF byte/vtable assertions were independently executed against the pinned 2.03 image and passed. The complete validator script has not yet been run end-to-end.
+
+
+## Concrete PathProcessPrms constructor recovered
+
+The concrete `VEF::PathProcessPrms` constructor is `0x63761AE0`, distinct from the accessor constructor and destructor previously nearby. Its VEF initializer constructs six instances in an array with `0x2F8)-byte stride. The new read-only checks cover the base/concrete RTTI and vtables, constructor call, six-count loop and stride. This resolves the constructor gap but not the setter caller or the runtime payload-to-recording-mode mapping. Details: [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md).
