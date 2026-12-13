@@ -1008,7 +1008,7 @@ def main() -> int:
         check_exact(blob, va_to_offset(callsite), bytes.fromhex(signature),
                     f"VEF initializer key {key} constructor callsite")
     check_exact(blob, va_to_offset(0x63760D5C),
-                bytes.fromhex("18 4d 40 26 18 4b 32 46 7d 44 15 4f 68 f1 04 00 eb 58 00 25 29 46 27 61 33 08 23 60"),
+                bytes.fromhex("18 4d 40 26 18 4b 32 46 7d 44 15 4f 04 f1 1c 00 eb 58 00 25 29 46 27 61 08 33 a5 82 23 60"),
                 "PathProcessNoRec primary vtable assignment")
     check_exact(blob, va_to_offset(0x63760E84),
                 bytes.fromhex("14 4d 4f f4 46 76 14 4b 40 22 7d 44 04 f1 10 00 eb 58 25 00 29 46 25 81 08 33 23 60"),
