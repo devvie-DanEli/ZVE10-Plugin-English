@@ -173,3 +173,12 @@ The selector key has a caller chain, not just a setter/getter:
 - PathManager calls the argument's virtual +0x08 getter, reads the first u16 of its payload, stores the key at `this+0x14F4`, uses it to select a PathProcess object, and passes it to VEF selector 0x63761E68.
 
 This narrows the selector values to internal VEF PathProcess selection keys. It does not turn selectors 3/4/7/11 into movie-menu setting numbers. The payload's producer/populator and mapping to stock movie recording remain unresolved. The validator now checks the command RTTI/vtable/method, wrapper dispatch, PathManager vtable and selector call chain against the uploaded firmware. The full script has not yet been executed end-to-end.
+
+
+## Selector 7 / 11 PathProcess owners identified
+
+The VEF selector calls are now tied to concrete RTTI/vtable owners:
+- Internal selector 7 is emitted by `VEF::PathProcessDowncon` at method 0x6374E3B8. Its four selector-branch tables map HD and SD source lookup sizes to 720×576 or 720×480 valid outputs on 768-pixel canvases, using unit types 0x187 or 0x1B0. This is consistent with an SD downconversion path, not the target 1080p Cine422 path.
+- Internal selector 11 is emitted by `VEF::PathProcessMapDownconHd` at method 0x63750ECC. Its eight-record table maps to 1920×1080/type 0x3FE or 1280×720/type 0x294 outputs. This is a separate HD mapping path, but its runtime purpose and whether stock movie recording invokes it are still unresolved.
+
+The validator now checks RTTI/vtable/method/callsite anchors for both classes and all 10 geometry/type rows in the four selector-7 tables. The full script still has not been executed end-to-end. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md) for record details and evidence limits.
