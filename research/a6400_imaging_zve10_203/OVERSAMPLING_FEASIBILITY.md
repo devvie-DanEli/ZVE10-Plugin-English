@@ -77,19 +77,18 @@ For these reasons, the 6K→1080p path is not ready for a target build. In parti
 - ZV-E10 exact Cine422 static inventory: ../cine422_zve10_203/AVCAM_STATIC_AUDIT.md
 
 
-## 6. New exact-target SyncRCCalc finding (offline static trace)
+## 6. Exact-target SyncRCCalc 3:2 finding (byte-order corrected)
 
-A promising ZV-E10 counterpart to the A6400 OpenGate aspect calculation has now been identified:
+A ZV-E10 counterpart to the A6400 OpenGate aspect calculation has been identified at VA `0x6394DCAC`. The target's own diagnostic string resolves to `SyncRCCalc.cpp`, and the direct call comes from an `RC_Updt S/E` routine at `0x63952B48`.
 
-- Function entry: VA `0x6394DCAC`.
-- Its error path resolves the firmware diagnostic source string `SyncRCCalc.cpp` at VA `0x63F8CA1C`.
-- Direct caller: VA `0x63952BC6`, inside the `RC_Updt S/E` routine at `0x63952B48`; the `r5 == 2` branch calls this function.
-- Aspect selector: `[this + 0x0C] + 0x80`.
-- TBB at VA `0x6394DE4A`; table VA `0x6394DE4E`, PA `0x0394DE4E`.
-- Stock table: `13 0A 19 04 28 20 31 00`.
+The TBB instruction at VA `0x6394DE4A` reads its one-byte entries from `0x6394DE4E` (PA `0x0394DE4E`). Raw byte extraction confirms:
 
-Target-specific disassembly maps selector 1 to 16:9 and selector 3 to 3:2. Therefore, **if** the active stock 4K path supplies selector 1, the analogous redirect would be a single byte at PA `0x0394DE4F`, changing `0x0A` to `0x04`. This is a research hypothesis, not a patch approval.
+```
+0A 13 04 19 20 28 31 00
+```
 
-The target also contains `0xF3880000` and `0xF3980000` RC block base literals. A static status reader accesses offsets `+0x2000`, `+0x3000`, and `+0x6000` on both blocks, and logs identify `RC%d_HV`, `RC%d_H`, and `RC%d_V`. That confirms the dual horizontal-resizer register regions exist, but the dataflow from this SyncRCCalc output to the live 4K RC0/RC1 writes is still open.
+The correct mapping is selector 0 = 16:9, selector 1 = 4:3, selector 2 = 3:2, selector 3 = 16:6, selector 4 = 1:1, selector 5 = 15:9, selector 6 = 256:135. This ordering matches the A6400 reference. The earlier interpretation of the disassembler's halfword display as byte pairs was incorrect; raw TBB byte order is authoritative.
 
-Detailed trace, table decoding, and validation gates: [SYNCRC_3TO2_CANDIDATE.md](SYNCRC_3TO2_CANDIDATE.md).
+The ZV-E10 equivalent candidate to the A6400's 16:9→3:2 redirect is therefore a one-byte table edit at PA `0x0394DE4E`, from `0x0A` to `0x04`. The exact eight-byte stock table SHA-256 is `33d441ecf87c8b0e3fee8524ef27dc5f934c719a030e0fd029673bca719c7011`; the one-byte candidate table hash is `3845e88d69a6689880bce8578f16b57c4209485915040b6973355d29f6812d11`.
+
+This is now the strongest target-specific OpenGate patch-site candidate found, but it remains offline-only until the active 4K 24/25p selector value and the generated parameter-to-RC0/RC1 write path are proven. See [the detailed SyncRCCalc trace](SYNCRC_3TO2_CANDIDATE.md).
