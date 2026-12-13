@@ -108,6 +108,42 @@ The upstream native-instruction replay reports that the exercised 1920×1080 and
 
 The local validator now checks eight VEF/allocator code signatures in addition to the out_pin0_send serializer/share/send path. This independently confirms the code anchors in the exact uploaded image; it does not replay the allocator or prove live table selections.
 
+### 4.3 VEF mode selector and the 11-record table
+
+The native VEF selector at 0x63761E68 chooses a table pointer and record count; the lookup at 0x63761DCC searches records using a selected pair of 16-bit fields. For the lookup argument value 2, the compared dimensions are record offsets +0x0C and +0x0E. The producer's unit type is at record +0x28.
+
+The two internal selector cases below independently compute the same table pointer and count:
+
+| Internal selector argument | Global table-pointer slot | Resulting table | Count slot | Count |
+|---:|---:|---:|---:|---:|
+| 3 | 0x6425961C | 0x645B580C | 0x6449A782 | 11 |
+| 4 | 0x6425961C | 0x645B580C | 0x6449A782 | 11 |
+
+The table is 11 records × 56 bytes. The relevant fields in the exact uploaded image are:
+
+| Row | Lookup dimensions (+0x0C/+0x0E) | Valid dimensions (+0x14/+0x16) | Canvas (+0x18/+0x1A) | Unit type (+0x28) |
+|---:|---:|---:|---:|---:|
+| 0 | 1920×1080 | 1920×1080 | 1920×1080 | 0x295 |
+| 1 | 1920×1080 | 1440×1080 | 1472×1080 | 0x295 |
+| 2 | 1440×920 | 1440×920 | 1472×920 | 0x295 |
+| 3 | 1440×1080 | 1440×1080 | 1472×1080 | 0x295 |
+| 4 | 1280×720 | 1280×720 | 1280×720 | 0x295 |
+| 5 | 640×480 | 640×480 | 640×480 | 0x295 |
+| 6 | 1920×540 | 1920×540 | 1920×540 | 0x294 |
+| 7 | 1920×540 | 1440×540 | 1472×540 | 0x294 |
+| 8 | 1440×540 | 1440×540 | 1472×540 | 0x294 |
+| 9 | 720×240 | 720×240 | 768×240 | 0x294 |
+| 10 | 720×288 | 720×288 | 768×288 | 0x294 |
+
+No lookup geometry above 1920×1080 appears in this particular 11-row table. This is a bounded negative for the table selected by internal selector arguments 3/4 only; it does not establish that every VEF table or every sensor/recording path is limited to 1920×1080.
+
+The internal selector arguments must not be equated with camera menu modes. A vtable slot at 0x64586298 points to VEF::PathManager method 0x63D04114. That method reads a dynamic selector value from its object field at +0x14F4 and passes it to 0x63761E68. The local trace also found direct selector calls using argument 7 at 0x6374E408 and argument 11 at 0x63750F02. The source that assigns the live nonzero value to the PathManager +0x14F4 field, and the mapping from that field to user-facing movie settings, remain unresolved. We therefore cannot yet say whether a stock 1080p59.94 movie setup reaches selector case 3 or 4.
+
+The exact uploaded image's table bytes were checked locally: 616-byte table SHA-256 805e695cdd22ac3af9a532bee58b1881639afa4441368c083e0af0b27262ab31. The updated static validator checks the selector code signatures, reconstructs the mode-3/mode-4 PC-relative table assignments, checks all 11 record field tuples, and verifies the table hash. These are static checks, not a new execution of the upstream Unicorn harness or a physical capture.
+
+**Important metadata qualification:** the VEF builder writes strip_width=64 before the branch that sets yc_compress. The uncompressed 640×480 record also receives strip_width=64. Consequently, strip_width=64 is not evidence of 64-byte compressed blocks or a specific packet/tile layout. The builder also leaves the YC bit-depth byte untouched, so it still does not establish 10-bit or 12-bit output.
+
+
 ## 5. Liro mode configuration: what the 0x2d9 match actually proves
 
 The ZV-E10 has a Liro startup path at `0x6391AE58`, which calls a mode-record builder at `0x6391B21C`. That routine uses helper `0x63D8DD46` to write 0x24-byte mode descriptors.
