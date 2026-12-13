@@ -223,3 +223,15 @@ The concrete `VEF::PathProcessPrms` constructor is `0x63761AE0`, distinct from t
 The exact firmware audit identifies four matching Connect/Disconnect call sequences that invoke the PathProcessPrms-shaped vtable slots and store literal `1` through the setter. Their owning command RTTI/vtables and all four byte sequences are now guarded by the read-only validator. These are command-state update paths, not the producer of the mode payload whose first `u16` PathManager reads.
 
 The original payload initializer and its mapping to the stock movie-recording options remain unresolved. Full details: [VEF_SETTER_CALLSITE_TRACE.md](VEF_SETTER_CALLSITE_TRACE.md).
+
+
+## 4K Cine422 path: first exact-target table verification
+
+The exact ZV-E10 2.03 image has now been re-materialized and its SHA-256 rechecked. A new target-specific trace, [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md), records the six native 3840×2160 AVC rows and the six-record create-channel candidate.
+
+Verified against the pinned image:
+- AVC rows 0–5 are type 4, 3840×2160, and carry the same stock six-byte profile as the upstream Cine422 reference's stock 4K profile.
+- The six create-channel candidate records each begin with the same stock six-byte sequence as the upstream reference's `CH_STK`.
+- Both exact region hashes are now enforced by `audit_avcam.py`.
+
+This is a more promising independent route than the optional 6K-to-1080p60 mode. It is not yet proof of a working 4K 4:2:2 mode: the target-specific code references/consumers of the AVC and create-channel tables still need to be mapped, then the candidate profile transitions need offline replay. No patch values have been approved for this target and no camera-side changes were made.
