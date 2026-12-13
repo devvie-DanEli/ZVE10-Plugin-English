@@ -673,7 +673,7 @@ def main() -> int:
                 bytes.fromhex("2d e9 f0 4f 87 b0 04 46 08 46 04 93 16 46 0b 68 89 46 00 27"),
                 "VEF PathManager dynamic selector method")
     check_exact(blob, va_to_offset(0x63D04152),
-                bytes.fromhex("f1 05 0b 34 6b 69 6b 2a 98 47 2f 07 d1 e8"),
+                bytes.fromhex("05 f1 34 0b 08 30 69 6b 2a 6b 98 47 07 2f"),
                 "VEF PathManager dynamic selector field read")
     print("  VEF::PathManager vtable +0x18 dispatches through a dynamic selector field at this+0x14F4.")
     print("  The source that assigns the live nonzero value to that field remains unresolved.")
