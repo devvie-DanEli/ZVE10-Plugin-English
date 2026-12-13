@@ -176,6 +176,23 @@ def main() -> int:
     print(f"  create_ch_pa={CH4_BASE_PA:#010x} va={VA_FILE_BASE + ch4_off:#010x} count=6 stride={CH_STRIDE:#x}")
     print(f"  stock_profile_each=64 33 01 00 05 07 sha256={row4_hash} PASS")
     print(f"  stock_create_ch_each=00 01 01 03 05 07 sha256={ch4_hash} PASS")
+    expected_mn = (
+        0x000F0003, 0x000C0003, 0x000F0003,
+        0x000C0003, 0x000C0003, 0x000C0003,
+    )
+    expected_idr = (
+        0x0800001E, 0x08000018, 0x0800001E,
+        0x08000018, 0x08000018, 0x08000018,
+    )
+    for index in range(6):
+        row = row4_off + index * ROW_STRIDE
+        if u32(blob, row + 0x1C) != expected_mn[index]:
+            raise ValueError(f"4K AVC row {index} stock M/N word mismatch")
+        if u32(blob, row + 0x20) != expected_idr[index]:
+            raise ValueError(f"4K AVC row {index} stock IDR/SL word mismatch")
+    print("  stock_MN_rows=" + ", ".join(f"{x:#010x}" for x in expected_mn))
+    print("  stock_IDR_SL_rows=" + ", ".join(f"{x:#010x}" for x in expected_idr))
+    print("  Native 4K stock GOP arrays match reference row-for-row: PASS")
     print("  Data-layout match only: the target-specific consumer/callsite mapping and encoder behavior remain unverified.")
 
     # The helper at 0x6368C924 fills a subrecord at request+0x3c.
