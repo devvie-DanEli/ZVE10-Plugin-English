@@ -1,6 +1,6 @@
 # ZV-E10 FW 2.03 IMX284 sensor-mode trace
 
-**Status: capture-side selector and native mode setter mapped statically; internal mode-to-sensor-readout mapping remains unresolved.**
+**Status: native provider timing and receiver geometry cross-referenced; the stock 23-key matrix has no 6K-class 59.94-fps profile. User-menu-to-final-key mapping, physical capture, and the YC/SSYC-to-IMOLA path remain unresolved.**
 
 **Target image:** exact uploaded ZV-E10 2.03 av-cam.bin, size 17,289,388 bytes, SHA-256 bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa.
 
@@ -338,6 +338,12 @@ The context-field writer is now mapped to the structured copy helper 0x63D74318 
 I found a ZV-E10-specific native receiver-profile test that executes the original CamCore lookup at 0x6377F690 and the original GetArcFrame routine at 0x637714D0. The test was run against the same av-cam.bin build: its report MD5 is cdcae9d4fdbf66a33704a4c7564e346d, which independently matches the uploaded image used by this branch (SHA-256 bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa).
 
 The upstream verifier executes 736 native profile lookups (23 initialized sensor-mode keys × 32 format selectors) and 46 original GetArcFrame calls (split flag 0/1 for every key). Its result marks mocks=[], cadence_measured=false and pixel_buffers_identified=false. The split-frame path expands rectangles using 0x63D07026 and merges them using 0x63D06F98. This is native software/geometry evidence, not a sensor capture or pixel-buffer test.
+
+### Local byte-level cross-check against the uploaded image
+
+On 2026-12-13, I reloaded the uploaded 17,289,388-byte av-cam.bin and independently rechecked its SHA-256 (bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa). I also verified the four receiver code-entry signatures at 0x6377F690, 0x637714D0, 0x63D06F98 and 0x63D07026, plus the SHA-256 of each 0x100-byte receiver-profile block listed in audit_avcam.py. All 4 code signatures and all 9 profile-block hashes matched the expected values.
+
+This confirms that the upstream receiver-profile evidence refers to the exact uploaded firmware bytes, rather than a similarly named or nearby firmware build. It is a byte-level check only: I did not independently rerun the upstream Unicorn harness, so the timing/geometry rows above remain cross-referenced native-emulation results, not a new execution performed in this branch.
 
 ### Every 59.94-fps provider candidate
 
