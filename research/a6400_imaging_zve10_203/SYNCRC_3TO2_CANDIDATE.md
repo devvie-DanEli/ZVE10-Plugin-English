@@ -86,3 +86,30 @@ The next step is not to blindly write the candidate byte. It is to prove the sel
 
 - A6400 OpenGate architecture and evidence: https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/avcam-map/og-4k-camcore-3to2-spec.md
 - ZV-E10 2.03 source-unit string and code addresses above were resolved from the exact target `av-cam.bin`, not copied from the A6400.
+
+
+## 6. Caller and output-structure trace (additional static evidence)
+
+The function at `0x6394DCAC` is called by the ZV-E10 `RC_Updt` helper at `0x63952B48`:
+
+- The helper receives an update-type argument in `r0`.
+- When that argument equals `2`, it builds a local argument set, loads an object pointer from the RC state at global-context offset `+0x4968), and calls `0x6394DCAC`.
+- The aspect-calculation function receives that object as `r0` and the output/parameter structure as `r1`.
+- Its own prologue preserves `r0` as the context and `r1` as the output structure. It reads the selector from `[[r0] + 0x0C] + 0x80`; the TBB mapping described above determines which ratio fields it writes into the output structure.
+- The caller at `0x63953254` requests update type `2` only after three state bytes at context offsets `+0xA3`, `+0x5F8`, and `+0x551` are all nonzero.
+
+This is a direct call and data-structure relationship, not just matching source strings. However, those three state bytes have not yet been semantically named, and the runtime aspect selector at `context+0x80` has not been observed during 4K 24p/25p recording. Therefore the specific assumption that selector 0 is active for the normal 4K recording path remains unproven.
+
+The output parameter structure is written through the caller-provided `r1` pointer (the function stores aspect and derived geometry fields into it), but the subsequent consumer that transfers those fields into RC0/RC1 horizontal-resizer configuration has not yet been fully identified. The separate RC status reader confirms the RC blocks and their register regions exist; it does not close this final handoff.
+
+## 7. Revised port gate
+
+Before the one-byte candidate at PA `0x0394DE4E` can be used:
+
+1. Identify the owner/type of the context pointer loaded from the RC global state at `+0x4968`.
+2. Trace the producer of `context+0x80` and prove its value for the ZV-E10's 4K 24p and 25p recording states.
+3. Trace the output structure pointer passed as `r1` into the RC0/RC1 update path.
+4. Verify the generated RC dimensions, Q-step, phase, stripe boundary, and seam against stock 6000×3376 readout geometry.
+5. Verify the MP4 `tkhd` dimensions using the exact ZV-E10 2.03 `libmpr.so` before claiming an OpenGate result in edited footage or NLEs.
+
+Until all five items are satisfied, this remains a static patch candidate rather than a deployable mod.
