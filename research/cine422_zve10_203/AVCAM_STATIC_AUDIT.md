@@ -243,6 +243,25 @@ All 11 table regions currently identified from the VEF selector switch have been
 
 Selectors 6 and 7 choose among tables depending on their other arguments. The listed table set is the current static inventory for this VEF selector implementation; it is not evidence that the whole camera firmware has no other high-resolution path. Likewise, the maximum 1920×1080 lookup dimensions in these tables do not replace the independent IMX284 receiver/profile analysis. The connection from the PathProcessPrms payload key to actual stock recording modes remains the highest-priority missing link.
 
+### 4.7 PathManager's static key table resolves keys 7 and 11 to their actual objects
+
+The PathManager vtable's +0x08 method at 0x63760B04 loads a static 16-entry object table at 0x645B4898 and stores its address in `PathManager+0x04`. The later `PathManager+0x18` SetPath handler reads the first u16 of the `PathProcessPrms` payload and indexes this table directly. The table contains object addresses, not addresses of pointer slots.
+
+The exact 16-entry table has SHA-256:
+`d715f444f3878f74a1ac063d4ba54cb6d5faf87ee9a85ff916274f6cefcccdc6`.
+
+Relevant entries:
+- Key 7 -> static object address 0x6425762C. The VEF initializer at 0x63761068 invokes the `PathProcessDowncon` constructor 0x63760E3C on this object, then registers it through 0x63AE1BA4.
+- Key 11 -> static object address 0x642572AC. The same initializer invokes the `PathProcessMapDownconHd` constructor 0x63760F44 on this object, then registers it through 0x63AE1BA4.
+- Key 15 aliases key 0 at object address 0x642572A8.
+
+This closes the static key-to-class mapping for the two previously identified paths. It is stronger than merely observing the classes' selector calls: the PathManager's actual key-indexed table points to the same global objects that the VEF initializer constructs and registers. Thus ProcessPrms key 7 selects the registered `PathProcessDowncon`, and key 11 selects the registered `PathProcessMapDownconHd`.
+
+The validator now checks the PathManager +0x08 table-install method, resolves its PC-relative table address, verifies all 16 table entries and table hash, resolves the key-7 and key-11 object addresses from the VEF initializer's own PC-relative loads, and checks the associated constructor and registration callsites. These are byte/table checks against the exact uploaded firmware. The complete validator is still not reported as executed end-to-end.
+
+**What remains unresolved:** the producer of the `PathProcessPrms` payload's first u16 and the mapping from the VEF `SetPath` command to the stock camera's movie-recording state. We can now say what class keys 7 and 11 select, but not which key stock 1080p59.94 recording sends or whether it invokes either path. The mapping to the user-facing recording mode remains the gate.
+
+
 
 **Important metadata qualification:** the VEF builder writes strip_width=64 before the branch that sets yc_compress. The uncompressed 640×480 record also receives strip_width=64. Consequently, strip_width=64 is not evidence of 64-byte compressed blocks or a specific packet/tile layout. The builder also leaves the YC bit-depth byte untouched, so it still does not establish 10-bit or 12-bit output.
 
