@@ -352,3 +352,38 @@ Prioritize the caller of FUN_000C46DC and the parameter-block producer:
 Do not patch 0x657, 0x659, or any profile table until the source descriptor and input buffer format are understood. No camera test is requested by this static finding, and no camera-side changes are authorized.
 
 Reference: [ZV-E10 av-cam.bin pipeline notes](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/avcam/pipeline.md), CODEC V writer FUN_000C46DC and its register submissions.
+
+## 15. HD Cine422 scope: ordinary 1080p profiles are separate from 6K-to-1080p routing
+
+The A6400 donor source makes an important architectural distinction that should govern the ZV-E10 port plan.
+
+### 15.1 Ordinary HD profile upgrade
+
+In the A6400 mods/cine422/cine422.c reference, the regular HD profile group is explicitly rows 10–14. The source defines five HD row descriptors and, for the standard Cine422 modes, upgrades those rows to High 4:2:2 10-bit profile settings at 100 Mbps. The same source defines a separate HD create-channel table base, with the HD records beginning at row 10 and a 0x28 record stride.
+
+This is an ordinary HD profile modification. It is not inherently a 6K oversampling mode. It is the donor precedent to investigate first for a ZV-E10 1080p Cine422 port.
+
+### 15.2 Special 6K-to-1080p route
+
+The A6400's 6K-1080 10b option is a different path. In addition to the profile-table changes, it has a dedicated set of HD processing sites involving SSYC/YC mode state, APL0 bypass, and IMOLA input chroma/stride handling. Those sites are guarded separately in the donor implementation. They must not be conflated with the ordinary HD profile-row upgrade.
+
+### 15.3 Cross-body evidence warns against copying the special route
+
+The same donor source documents a distinct ILCE-7M3 implementation for ordinary 1080p 24/25/30p uncompressed 4:2:2. That route changes YC mode/compression state, VFX source/destination formats, AIC/SAIC processing, IMOLA input chroma and buffer width, and APL0 handling. It is not the A6400's 6K-to-1080p route, and it is not evidence that the ZV-E10 uses either implementation.
+
+The donor source also marks the ordinary HD-row 4:2:2 upgrade as not yet tested on the ILCE-7M3, including the 50/60p HD rows. This is a reminder that matching table structure alone does not prove that the producer path accepts the altered format.
+
+### 15.4 ZV-E10 2.03 work order
+
+For this target, keep two independent work items:
+
+1. **Standard 1080p Cine422:** identify the ZV-E10's HD AVC rows and corresponding create-channel records, prove their consumers and mode-selection conditions, then trace the selected HD source format into the encoder. This is the first HD milestone.
+2. **6K-oversampled 1080p:** only after the ordinary HD path is understood, investigate whether a compatible high-resolution sensor mode and the required YC/SSYC, APL0, IMOLA and buffer-routing changes exist on the ZV-E10.
+
+The existing exact-image audit in Sections 1–14 has established the 4K table consumers and several encoder-side leads, but it has not yet extracted or validated the ZV-E10 HD row group. The target HD row addresses, dimensions, profile bytes, create-channel counterparts, and runtime mode mapping remain unknown in this audit. Do not infer that the donor's rows 10–14 or any donor physical addresses transfer to the ZV-E10.
+
+**Current blocker:** the target av-cam.bin is not present in the current working session. Re-upload the exact binary (expected SHA-256 bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa) before attempting a new target-specific HD extraction. Until then, this section records the donor-derived scope and prevents the regular HD profile route from being confused with the special 6K-to-1080p route.
+
+No camera test is requested. No firmware, RAM, settings, or SD-card changes are authorized or implied.
+
+Reference: [A6400 Cine422 source](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c), including its HD_ROWS, CINE_CH_HD_BASE_PA, and HD1080_SITES definitions; [Cine422 README](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/README.md), including the distinct ILCE-7M3 HD 4:2:2 route.
