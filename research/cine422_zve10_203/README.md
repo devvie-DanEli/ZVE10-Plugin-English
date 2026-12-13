@@ -253,3 +253,7 @@ The existing APL0 candidate at `0x639253AC` is now disassembled with its replace
 ## Upstream native 4K reference update
 
 The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. Its A6100 and A7RM4A variants still retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. This supports keeping the ZV-E10 native 4K path separate from the still-unproven HD bypass. The ZV-E10 consumer/call path remains to be confirmed. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md).
+
+## Native 4K profile candidates and offline model
+
+The six ZV-E10 2.03 AVC rows' stock M/N and IDR/SL arrays now also match the AlphaPrism reference row-for-row. A separate candidate map records the reference-derived 10-bit 4:2:2 All-Intra and 8-bit 4:2:2 profile/channel bytes, with explicit non-deployable boundaries. The reference-only in-memory model reports byte-exact restoration for its three candidate modes; it does not emulate encoder behavior or validate recorded footage. See [NATIVE_4K_CANDIDATE_PROFILE_MAP.md](NATIVE_4K_CANDIDATE_PROFILE_MAP.md) and [model_native_4k_candidates.py](model_native_4k_candidates.py).
