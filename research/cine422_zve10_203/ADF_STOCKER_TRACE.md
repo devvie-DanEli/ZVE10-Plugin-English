@@ -78,7 +78,7 @@ The owner of the three virtual slots is now identified from the target RTTI/vtab
 | +0xB88 | 0x63DFDCC5 | 0x63DFDCC4 | Calls the output object's vtable +0x24 and returns its low byte |
 | +0xB90 | 0x63AE1AA5 | 0x63AE1AA4 | Shared helper; full semantic identity not yet established |
 
-The three callsites in the builder at 0x63729258 load these exact slots from the supplied SubsystemAccessor object and invoke them with separate stack output objects at sp+8, sp+0x128 and sp+0x158. The caller at 0x6372939A passes its third argument as that SubsystemAccessor object. This identifies the vtable owner and concrete implementations, but does not yet tell us what each returned/output object represents or prove that the resulting key-0x11 property is the same property map later consumed by out_pin0_send.
+The three callsites in the builder at 0x63729258 dispatch through these offsets on its SubsystemAccessorIf* argument and invoke them with separate stack output objects at sp+8, sp+0x128 and sp+0x158. The caller at 0x6372939A passes its third argument into that interface parameter. A concrete VDF::SubsystemAccessor implementation with the required slots is present in the target RTTI/vtable map, although the exact dynamic class of the runtime object at this callsite is not observed in static code alone. This identifies a concrete vtable owner and its implementations, but does not yet tell us what each returned/output object represents or prove that the resulting key-0x11 property is the same property map later consumed by out_pin0_send.
 
 The ten-entry 0x84-byte stocker ring must not be assumed to be the same object as either VDF input-command payload: they have different record sizes and access paths.
 
