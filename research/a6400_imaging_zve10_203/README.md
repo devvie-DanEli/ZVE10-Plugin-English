@@ -60,3 +60,5 @@ The create-channel table is no longer only a structural candidate. Helper `0x639
 
 The first six create-channel rows and AVC rows align on width/height and mode fields, as do the first 93 records overall. This now confirms the two tables are used in the same encoder-parameter construction path, but the exact selected row for each user recording option is still unresolved. See [the updated Cine422 audit](CINE422_4K_PORT_AUDIT.md).
 
+
+The exact-target Cine422 table audit is also reproducible with [`audit_cine422_zve10_203.py`](audit_cine422_zve10_203.py). It passed against the supplied firmware image and checks immutable target identity, table extents/row pairing, and code-window hashes. It does not approve a patch or substitute for target recording tests.
