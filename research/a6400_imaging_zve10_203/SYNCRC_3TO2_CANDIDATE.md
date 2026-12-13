@@ -1,6 +1,6 @@
 # ZV-E10 2.03 — SyncRCCalc 3:2 aspect path candidate
 
-**Status: strong exact-target function match and RC-update call-path evidence; not a validated OpenGate patch.** Offline static disassembly only.
+**Status: strong exact-target function match and RC-update call-path evidence; candidate patch identified, but not yet validated on the 4K recording path.** Offline static disassembly only.
 
 ## Target identity
 
@@ -12,7 +12,7 @@
 
 A seven-case Thumb-2 `TBB [pc,r3]` appears inside function entry VA `0x6394DCAC`.
 
-The function obtains a selector from:
+The function obtains an aspect selector from:
 
 ```asm
 ldr  r2, [r5, #0x0c]
@@ -25,45 +25,49 @@ A relative string reference resolved from the function's error path points to `S
 
 The direct caller is VA `0x63952BC6`, inside a routine at `0x63952B48` whose diagnostic strings resolve to `RC_Updt S` and `RC_Updt E`. In the caller, the `r5 == 2` branch invokes `0x6394DCAC`. This is evidence that the aspect calculation participates in an RC update path, not just a menu-setting helper.
 
-## 2. Exact target aspect table
+## 2. Exact target aspect table (correct byte ordering)
 
-The TBB instruction is at VA `0x6394DE4A`; its table begins at VA `0x6394DE4E` (PA `0x0394DE4E`, file offset `0x00389E4E`).
+The TBB instruction is at VA `0x6394DE4A`. Its table begins at VA `0x6394DE4E` (PA `0x0394DE4E`, file offset `0x00387E4E`).
 
-Stock bytes:
+The raw bytes in the exact firmware image are:
 
 ```
-13 0A 19 04 28 20 31 00
+0A 13 04 19 20 28 31 00
 ```
 
-The first seven entries are selected after a range check for indices 0–6. Disassembly of each target shows the following width/height ratio values written into the parameter structure:
+The table's SHA-256 is `33d441ecf87c8b0e3fee8524ef27dc5f934c719a030e0fd029673bca719c7011`.
 
-| Selector | Table byte | Ratio written |
-|---:|---:|---:|
-| 0 | `0x13` | 4:3 |
-| 1 | `0x0A` | 16:9 |
-| 2 | `0x19` | 16:6 |
-| 3 | `0x04` | 3:2 |
-| 4 | `0x28` | 15:9 |
-| 5 | `0x20` | 1:1 |
-| 6 | `0x31` | 256:135 |
+Each TBB entry is one byte; the table must be read byte-by-byte, not as little-endian 16-bit values. Disassembly of the seven destinations shows:
 
-This ordering differs from the A6400 table. In particular, ZV-E10 selector 1 maps to 16:9, while selector 3 maps to 3:2.
+| Selector | Table byte | Branch target | Ratio written |
+|---:|---:|---:|---:|
+| 0 | `0x0A` | `0x6394DE62` | 16:9 |
+| 1 | `0x13` | `0x6394DE74` | 4:3 |
+| 2 | `0x04` | `0x6394DE56` | 3:2 |
+| 3 | `0x19` | `0x6394DE80` | 16:6 |
+| 4 | `0x20` | `0x6394DE8E` | 1:1 |
+| 5 | `0x28` | `0x6394DE9E` | 15:9 |
+| 6 | `0x31` | `0x6394DEB0` | 256:135 |
+
+**This logical selector order matches the A6400 SyncRCCalc aspect switch:** selector 0 is 16:9, selector 1 is 4:3, selector 2 is 3:2, followed by the wider/square alternatives. The initial interpretation that the ZV-E10 order differed was caused by reading the halfword disassembly display as paired table entries; raw byte extraction resolves the order unambiguously.
 
 ## 3. Candidate equivalent of A6400's 3:2 redirect
 
-A6400 OpenGate 4K 24p changes the jump-table entry used for its 16:9 selection so it takes the 3:2 calculation case. The ZV-E10 function has the same high-level pattern but a different table ordering and address.
+The A6400 OpenGate 4K 24p reference redirects its stock 16:9 selector (case 0) to the 3:2 calculation case (case 2). The ZV-E10 function has the same logical table ordering, but its own target address and byte values.
 
-**Hypothesis for a ZV-E10 equivalent, conditional on the active 4K path supplying selector 1 for its stock 16:9 mode:**
+**ZV-E10 2.03 candidate:**
 
-- Site: VA `0x6394DE4F` / PA `0x0394DE4F`
-- Current byte: `0x0A` (branches to the 16:9 case at `0x6394DE62`)
-- Candidate byte: `0x04` (branches to the 3:2 case at `0x6394DE56`)
+- Site: VA `0x6394DE4E` / PA `0x0394DE4E`
+- Current byte: `0x0A` (selector 0 branches to the 16:9 case at `0x6394DE62`)
+- Candidate byte: `0x04` (selector 0 branches to the 3:2 case at `0x6394DE56`)
+- This changes exactly one byte in the eight-byte table.
+- The stock table SHA-256 above changes to `3845e88d69a6689880bce8578f16b57c4209485915040b6973355d29f6812d11` in an offline one-byte candidate copy.
 
-This is a **one-byte research candidate only**. It is not approved for camera deployment. Before treating it as the A6400 equivalent, the remaining proof obligations are:
+This is a much stronger A6400-equivalent patch-site match than the previous signature-only hypothesis. **It is still not approved for camera deployment.** Before treating it as the OpenGate port, the remaining proof obligations are:
 
-1. Confirm the selector value supplied during the exact ZV-E10 4K 24p and 25p recording states.
-2. Follow the returned parameter structure from `RC_Updt` into the active left/right horizontal resize setup.
-3. Prove the crop dimensions, input/output steps, phase, and left/right seam using the ZV-E10's actual 4K 24p/25p sensor profiles.
+1. Confirm that the active ZV-E10 4K 24p and 25p recording states pass selector 0 to this function.
+2. Follow the returned parameter structure from `RC_Updt` into the active left/right horizontal-resize setup.
+3. Prove crop dimensions, input/output steps, phase, and left/right seam using the ZV-E10's actual 4K 24p/25p sensor profiles.
 4. Check the matching MP4 `tkhd` display-aspect handling in the exact ZV-E10 2.03 library set.
 
 ## 4. Hardware block evidence
@@ -74,9 +78,9 @@ This supports the presence of dual RC register blocks with horizontal-resizer re
 
 ## 5. Interpretation and current decision
 
-The combination of (a) a firmware-identified `SyncRCCalc.cpp` function, (b) a direct call from an `RC_Updt` routine, (c) an exact 3:2 calculation case, and (d) dual RC horizontal-resizer register regions is a substantial advance over a signature-only match.
+The combination of (a) a firmware-identified `SyncRCCalc.cpp` function, (b) a direct call from an `RC_Updt` routine, (c) the same 16:9→3:2 selector mapping used by the A6400 reference, and (d) dual RC horizontal-resizer register regions makes this the strongest ZV-E10 OpenGate candidate found so far.
 
-It is not yet enough to produce a safe OpenGate patch. The exact caller selector in 4K 24p/25p and the dataflow from the output parameter structure to RC0/RC1 remain the critical gates. Do not copy the A6400's two-byte halfword or its absolute address; the candidate ZV-E10 edit is structurally different and must be validated independently.
+The next step is not to blindly write the candidate byte. It is to prove the selected input dimensions and downstream RC0/RC1 resize parameters for the 4K 24/25p sensor modes, and then test stock→candidate→stock in an offline target model. Do not copy the A6400 absolute address or its two-byte instruction encoding; only the high-level table redirect is equivalent.
 
 ## A6400 reference
 
