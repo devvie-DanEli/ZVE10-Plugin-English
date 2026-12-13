@@ -14,7 +14,7 @@
 |---|---|---|
 | Arrivederci Classic | Upstream ZV-E10 binary inspected; its SMOD v2 header and five target address literals match the ZV-E10 branch. | The published package also has SABIN/RefAdr/CC-bypass actions; build a reduced curve+B8+WB version first. 2.03 loader path is unqualified, no physical test, and colour fit needs ZV-E10 calibration. |
 | Cine422 4K | Exact-target AVC resolver and create-channel record builder located. The first six 4K entries align across both table families; the first 93 indices were field-compared. | Map request-state → active row indices and validate target encoder acceptance/YC/SSYC handoff. No patch values are approved. |
-| 5.1K→4K OpenGate | ZV-E10 sensor-mode map includes 6000×3376 dual-channel 11-bit readout at 24/25p. | ZV-E10 `SyncRCCalc` / downstream resize equivalence and container metadata hook remain unmapped. |
+| 5.1K→4K OpenGate | ZV-E10 sensor-mode map includes 6000×3376 dual-channel 11-bit readout at 24/25p. The target `RcResize` / `RcResizeCalc` RTTI, vtable groups, and shared register-configuration method are now identified. | The 3:2 TBB candidate passes its read-only validator, but 4K24/25 selector state, `SyncRCCalc` output-object handoff, actual RC0/RC1 geometry, and 2.03 MP4 display-aspect hook remain unproven. |
 | 6K→1080 | ZV-E10 has native 1080p59.94 AVC row, but the sensor-mode inventory has no 6K-class 59.94p profile. | Do not port the A6400 6K→1080p60 route without discovering another valid high-resolution 59.94p input. The separate 24/25p route still needs YC/SSYC/IMOLA tracing. |
 
 ## Target identity
@@ -76,3 +76,8 @@ The committed target-locked validator has now been executed against the supplied
 - [Arrivederci reduced-build audit](ARRIVEDERCI_PORT_AUDIT.md) — source-derived no-SABIN/no-RefAdr build path and the missing ZV-E10-specific Unicorn test requirements.
 
 These are static validation/research artifacts only. None establishes a working camera recording mode or a deployable 2.03 mod.
+
+
+### Latest OpenGate class-boundary result
+
+The exact-target [SyncRCCalc / RcResize trace](SYNCRC_3TO2_CANDIDATE.md#11-exact-target-rcresize--rcresizecalc-class-and-virtual-method-boundary) now identifies both resize class type-info objects, their vtable groups, and the shared virtual configuration method at VA `0x63A43F48`. This narrows the remaining data-flow problem to the BSS-backed output object and the consumer's runtime invocation; it does not yet validate an OpenGate recording.
