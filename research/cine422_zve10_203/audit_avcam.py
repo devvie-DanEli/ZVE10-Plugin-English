@@ -597,6 +597,87 @@ def main() -> int:
     print("  VEF reads table-record+0x28 as unit_type and forwards it to the native RDV allocator.")
     print("  The known exercised HD geometry records use type 0x295; this is not a proof that all modes use 0x295.")
 
+
+    print("vef_mode_table_selection:")
+    selector_sites = (
+        (0x63761E68, bytes.fromhex("02 38 0b 46 10 b5 11 46 09 28 00 f2 8c 80 df e8 00 f0 05 0e 17 20 29 3b"), "VEF table selector entry and switch table"),
+        (0x63761E96, bytes.fromhex("46 4b 0b 24 46 4a 7b 44 7a 44 1a 60 45 4b 7b 44 7a e0 44 4b 45 4a"), "VEF selector mode 3 branch"),
+        (0x63761EA8, bytes.fromhex("44 4b 45 4a 7b 44 7a 44 1a 60 0b 22 43 4b 7b 44 67 e0 43 4b"), "VEF selector mode 4 branch"),
+        (0x63761DCC, bytes.fromhex("01 28 2d e9 f0 43 9d f8 1c 50 9d f8 20 60 06 d1 00 2e 14 bf 4f f0 01 0c 4f f0 02 0c 00 e0 84 46"), "VEF record geometry lookup"),
+    )
+    for va, signature, label in selector_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+
+    def thumb_ldr_literal(va: int, imm12: int) -> int:
+        literal_va = ((va + 4) & ~3) + imm12
+        return u32(blob, va_to_offset(literal_va))
+
+    def thumb_add_pc(va: int, loaded_displacement: int) -> int:
+        return (va + 4 + loaded_displacement) & 0xFFFFFFFF
+
+    # The mode-3 and mode-4 blocks each write the same table pointer to
+    # 0x6425961C and set the record count at 0x6449A782 to 11.
+    mode3_pointer_slot = thumb_add_pc(0x63761E9C, thumb_ldr_literal(0x63761E96, 0x118))
+    mode3_table = thumb_add_pc(0x63761E9E, thumb_ldr_literal(0x63761E9A, 0x118))
+    mode3_count_slot = thumb_add_pc(0x63761EA4, thumb_ldr_literal(0x63761EA2, 0x114))
+    mode4_pointer_slot = thumb_add_pc(0x63761EAC, thumb_ldr_literal(0x63761EA8, 0x110))
+    mode4_table = thumb_add_pc(0x63761EAE, thumb_ldr_literal(0x63761EAA, 0x114))
+    mode4_count_slot = thumb_add_pc(0x63761EB6, thumb_ldr_literal(0x63761EB4, 0x10C))
+    expected_selector = (0x6425961C, 0x645B580C, 0x6449A782)
+    if (mode3_pointer_slot, mode3_table, mode3_count_slot) != expected_selector:
+        raise ValueError("VEF selector mode 3 PC-relative table assignment mismatch")
+    if (mode4_pointer_slot, mode4_table, mode4_count_slot) != expected_selector:
+        raise ValueError("VEF selector mode 4 PC-relative table assignment mismatch")
+    print("  Internal VEF selector modes 3 and 4 both select table 0x645B580C, count=11: PASS")
+
+    table_va = 0x645B580C
+    table_count = 11
+    table_stride = 56
+    table_bytes = blob[va_to_offset(table_va):va_to_offset(table_va) + table_count * table_stride]
+    table_sha256 = hashlib.sha256(table_bytes).hexdigest()
+    if table_sha256 != "805e695cdd22ac3af9a532bee58b1881639afa4441368c083e0af0b27262ab31":
+        raise ValueError(f"VEF 11-record table hash mismatch: {table_sha256}")
+    expected_rows = (
+        ((1920, 1080), (1920, 1080), (1920, 1080), 0x295),
+        ((1920, 1080), (1440, 1080), (1472, 1080), 0x295),
+        ((1440, 920), (1440, 920), (1472, 920), 0x295),
+        ((1440, 1080), (1440, 1080), (1472, 1080), 0x295),
+        ((1280, 720), (1280, 720), (1280, 720), 0x295),
+        ((640, 480), (640, 480), (640, 480), 0x295),
+        ((1920, 540), (1920, 540), (1920, 540), 0x294),
+        ((1920, 540), (1440, 540), (1472, 540), 0x294),
+        ((1440, 540), (1440, 540), (1472, 540), 0x294),
+        ((720, 240), (720, 240), (768, 240), 0x294),
+        ((720, 288), (720, 288), (768, 288), 0x294),
+    )
+    for index, (lookup, valid, canvas, unit_type) in enumerate(expected_rows):
+        off = va_to_offset(table_va + index * table_stride)
+        actual = (
+            struct.unpack_from("<HH", blob, off + 0x0C),
+            struct.unpack_from("<HH", blob, off + 0x14),
+            struct.unpack_from("<HH", blob, off + 0x18),
+            u32(blob, off + 0x28),
+        )
+        expected = (lookup, valid, canvas, unit_type)
+        if actual != expected:
+            raise ValueError(f"VEF record {index} mismatch: expected {expected!r}, got {actual!r}")
+    print(f"  VEF table SHA-256={table_sha256}; 11 record geometry/type rows: PASS")
+    print("  This table's largest lookup geometry is 1920x1080; this is not a claim about every VEF table.")
+    print("  Modes 3/4 are internal selector values, not yet mapped to user-facing movie settings.")
+
+    path_manager_slot = u32(blob, va_to_offset(0x64586298))
+    if path_manager_slot != 0x63D04115:
+        raise ValueError(f"VEF PathManager vtable +0x18 mismatch: {path_manager_slot:#010x}")
+    check_exact(blob, va_to_offset(0x63D04114),
+                bytes.fromhex("2d e9 f0 4f 87 b0 04 46 08 46 04 93 16 46 0b 68 89 46 00 27"),
+                "VEF PathManager dynamic selector method")
+    check_exact(blob, va_to_offset(0x63D04152),
+                bytes.fromhex("f1 05 0b 34 6b 69 6b 2a 98 47 2f 07 d1 e8"),
+                "VEF PathManager dynamic selector field read")
+    print("  VEF::PathManager vtable +0x18 dispatches through a dynamic selector field at this+0x14F4.")
+    print("  The source that assigns the live nonzero value to that field remains unresolved.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
