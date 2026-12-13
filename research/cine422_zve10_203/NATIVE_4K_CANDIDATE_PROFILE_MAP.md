@@ -1,0 +1,66 @@
+# Native 4K Cine422 candidate profile map — ZV-E10 FW 2.03
+
+**Status:** reference-derived candidate values only. This is not a ZV-E10 patch table, not a deployable binary, and not proof of valid 4:2:2 footage.
+
+## Exact-target baseline
+
+Target `av-cam.bin`:
+
+- Size: 17,289,388 bytes.
+- SHA-256: `bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa`.
+- AVC row base PA: `0x03E8A620`, stride `0x64`.
+- Candidate create-channel base PA: `0x03E8EFC0`, stride `0x28`.
+
+The six AVC rows are type 4 / 3840×2160. All six carry stock profile `64 33 01 00 05 07`. All six stock `M/N` and `IDR/SL` words exactly match the reference arrays:
+
+| AVC row | Stock M/N | Stock IDR/SL | Target / bitrate family |
+|---:|---:|---:|---|
+| 0 | `0x000F0003` | `0x0800001E` | 100M family |
+| 1 | `0x000C0003` | `0x08000018` | 100M family |
+| 2 | `0x000F0003` | `0x0800001E` | 50M family |
+| 3 | `0x000C0003` | `0x08000018` | 50M family |
+| 4 | `0x000C0003` | `0x08000018` | 100M family |
+| 5 | `0x000C0003` | `0x08000018` | 50M family |
+
+The exact six-row equality was independently checked against the uploaded firmware. The create-channel index pairing remains a reference-supported hypothesis; the exact ZV-E10 code consumer is still to be mapped.
+
+## Reference-derived native 4K modes
+
+The following six-byte fields are copied from the current AlphaPrism Cine422 reference source. They are *candidate reference values*, not values yet approved for writing to this camera.
+
+| Native 4K mode | AVC profile bytes | Create-channel bytes | Reference role |
+|---|---|---|---|
+| 10-bit 4:2:0 | `6E 33 01 01 04 06` | `01 01 01 01 04 06` | Predictive / stock-like 4:2:0 path |
+| 10-bit 4:2:2 All-Intra | `7A 33 02 01 06 06` | `01 02 01 00 06 06` | Native 4K 4:2:2, All-Intra |
+| 8-bit 4:2:2 | `7A 33 02 00 05 07` | `00 02 01 01 05 07` | Native 4K 4:2:2, predictive |
+
+The reference uses these profile pairs for its native 4K menu modes. In the reference implementation, 10-bit 4:2:2 All-Intra and 8-bit 4:2:2 are capped at 100M. 10-bit 4:2:0 supports the separate bitrate tiers. Do not assume higher bitrate tiers are valid for ZV-E10 4:2:2 without its own encoder validation.
+
+The source also contains a 10-bit 4:2:2 long-GOP profile. In the A6400 implementation it is tied to the combined mode that also enables the HD 6K-to-1080p bypass. The A6100 and A7RM4A variants disable that HD bypass and expose only the native modes above. For the ZV-E10 first pass, the safest reference-derived scope is therefore the independent native 4K 8-bit 4:2:2 and 10-bit 4:2:2 All-Intra candidates, not the combined long-GOP/HD-bypass mode.
+
+## All-Intra GOP transformation in the reference
+
+For the 10-bit 4:2:2 All-Intra candidate, the reference sets the six AVC rows as follows:
+
+- M/N word: `0x00010001` for every row.
+- IDR/SL word: preserve the original row's upper 16 bits and set the lower 16 bits to `0x0001`.
+
+For this target's verified baseline, the six resulting IDR/SL words would therefore all be `0x08000001`. This is a reference-derived expected state, not an applied patch.
+
+The 8-bit 4:2:2 reference mode keeps predictive GOP semantics and uses the row's original timing-dependent values unless a separate GOP option is deliberately enabled.
+
+## What must be resolved before any patch
+
+1. Trace the actual ZV-E10 consumer/caller that chooses AVC rows 0–5 and its paired create-channel records. Confirm all six index pairs, including candidate record 5's 1080p geometry.
+2. Establish whether 4K 4:2:2 uses the stock compressed 4K input/YC path. Do not apply the existing 4.9K-to-1080p VFX, APL0, IMOLA width, or chroma changes to this native 4K mode by assumption.
+3. Recover the exact target-specific encoder field semantics and verify profile selection, bit depth, chroma order, GOP, and 4K bitrate constraints.
+4. Build an offline target-locked reference model with mode transitions and byte-exact OFF restoration, then an ARM/Thumb replay of the relevant target instructions.
+5. Only after these checks pass should a separate hardware-test plan be prepared.
+
+## References
+
+- AlphaPrism reference implementation: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
+- ZV-E10 exact-target audit: [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md)
+- Encoder table inventory: [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md)
+- Create-channel geometry and interpretation: [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md)
+- Reference model comparison: [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md)
