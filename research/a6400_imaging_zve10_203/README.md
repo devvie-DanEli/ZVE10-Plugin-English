@@ -62,3 +62,8 @@ The first six create-channel rows and AVC rows align on width/height and mode fi
 
 
 The exact-target Cine422 table audit is also reproducible with [`audit_cine422_zve10_203.py`](audit_cine422_zve10_203.py). It passed against the supplied firmware image and checks immutable target identity, table extents/row pairing, and code-window hashes. It does not approve a patch or substitute for target recording tests.
+
+
+## Cine422 validator execution
+
+The committed target-locked validator has now been executed against the supplied `av-cam.bin` and exited successfully. See [the captured execution receipt](CINE422_VALIDATION_RUN.md) for the exact output and SHA-256 pins. This is a static structural audit only; it does not approve 4:2:2 profile bytes or prove a valid recording.
