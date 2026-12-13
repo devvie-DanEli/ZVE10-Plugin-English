@@ -1,6 +1,6 @@
-# Cine422 4K encoder table trace — ZV-E10 FW 2.03
+# Cine422 native 4K encoder and create-channel trace — ZV-E10 FW 2.03
 
-**Status: exact-target stock data inventory verified; Cine422 mode behavior and table consumers are not yet proven.**
+**Status:** the exact-target AVC table, full create-channel table consumer, record geometry, and unique AVC-to-create_ch mapping are now verified. Native 4:2:2 encoder/YC output behavior is not yet verified.
 
 Target image:
 - File: `av-cam.bin`
@@ -14,38 +14,91 @@ No camera connection, live-memory write, firmware write, reboot, or deployment w
 
 The target AVC row table begins at PA `0x03E8A620` (VA `0x63E8A620`) with a `0x64)-byte stride. Rows 0–5 all have:
 - row type: `4`;
-- raster word: `0x08700F00`, corresponding to 3840×2160;
-- stock six-byte profile at row offset `+0x25): `64 33 01 00 05 07`.
+- raster word at `+0x04`: `0x08700F00` (3840×2160);
+- stock six-byte profile at row offset `+0x25`: `64 33 01 00 05 07`.
 
 The exact 600-byte stock row region (rows 0–5) has SHA-256:
 
-`59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234`
+`59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234`.
 
-The six profile bytes match the stock 4K profile used by the upstream Cine422 reference implementation (`PROF_4K_STK`). This establishes a structurally compatible stock profile field in the ZV-E10 image. It does not establish that changing it alone produces a valid 4:2:2 recording.
+All six stock M/N and IDR/SL words also match the AlphaPrism 4K reference arrays row-for-row; see section 5.
 
-## 2. Six matching create-channel records are present
+## 2. Full create-channel table and its actual consumer
 
-The candidate 4K create-channel table begins at PA `0x03E8EFC0` (VA `0x63E8EFC0`) with a `0x28)-byte stride. Each of its six records begins with the stock six-byte sequence:
+The full `config_create_ch_param` table begins at PA `0x03E8EFA4` (file offset `0x008C8FA4`) with a `0x28)-byte stride. The target consumer scans `0xA8` (168) records.
 
-`00 01 01 03 05 07`
+The consumer's Thumb entry is file offset `0x004377CC` (VA `0x639FD7CC`). Its table-base reference is resolved directly from the instructions:
 
-The exact 240-byte region (six records) has SHA-256:
+- LDR at file offset `0x00437824`, literal pool at `0x00437B00`.
+- Literal word: `0x00491768`.
+- ADD PC at file offset `0x00437838`, PC value `0x0043783C`.
+- Resolved table file offset: `0x00491768 + 0x0043783C = 0x008C8FA4`.
 
-`139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1`
+The loop increments the record pointer by `0x28` and compares its index to `0xA8`. It reads dimensions at full-record offsets `+0x18` and `+0x1A`. It also compares table fields `+0x00`, `+0x08`, `+0x0C`, `+0x10`, and dimensions `+0x18/+0x1A` with fields in its incoming parameter object; `+0x04` is checked against `0xFFFFFFFF` in the sentinel branch.
 
-That six-byte stock sequence matches the upstream Cine422 reference's `CH_STK`. The address, count, stride, and record signature are now checked by the exact-image validator.
+This establishes the full table and a real target-side consumer, not just a stride or signature resemblance.
 
-**Important boundary:** the six-record block is still a create-channel *candidate*. Its ZV-E10 callsites have not yet been traced to prove that it is the create-channel table consumed alongside AVC rows 0–5. The structural match is encouraging but is not a complete call-path proof.
+### 2.1 Record layout and profile-field offsets
 
-## 2.1 Create-channel geometry cross-check
+For each 0x28-byte record:
+- `+0x00`, `+0x04`, `+0x08`, `+0x0C`, `+0x10`: configuration/matching fields used by the consumer.
+- `+0x18`: width (u16).
+- `+0x1A`: height (u16).
+- `+0x1C`: six-byte create-channel profile.
+- `+0x22` onward: remaining record bytes; not needed for the six-byte profile edit.
 
-A deeper byte-level inspection of the six-record create-channel candidate at PA `0x03E8EFC0` found that its `+0x24` geometry word is not uniform: records 0–4 are `0x08700F00` (3840×2160), while record 5 is `0x04380780` (1920×1080). The separate five-record HD candidate at `0x03E8F150` has `0x04380780` in all five records.
+The address `0x03E8EFC0` is therefore the profile field of full record 0 (`0x03E8EFA4 + 0x1C`), not the beginning of a full record. The HD profile-field address `0x03E8F150` is full record 10 (`0x03E8F134`) plus `0x1C`.
 
-The AlphaPrism reference explicitly pairs six AVC rows with six create-channel records by index, and its target builds use the same `+0x49A0` relative table offset. This strengthens the six-entry block as the candidate to investigate, but does not prove the ZV-E10 consumer path. Record 5's 1080p geometry could be an auxiliary channel associated with the sixth AVC row; that remains a hypothesis. Keep record 5 in the analysis rather than omitting it, and map its actual consumer before writing any values. See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) and [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md). The read-only validator checks the geometry sequence as well as signatures and hashes.
+### 2.2 Exact 4K and HD record geometry
 
-## 3. What the upstream Cine422 4K modes would change
+| Full table index | Full record PA | Raster at +0x18 | Profile field PA | Stock signature |
+|---:|---:|---:|---:|---|
+| 0 | `0x03E8EFA4` | 3840×2160 | `0x03E8EFC0` | `00 01 01 03 05 07` |
+| 1 | `0x03E8EFCC` | 3840×2160 | `0x03E8EFE8` | `00 01 01 03 05 07` |
+| 2 | `0x03E8EFF4` | 3840×2160 | `0x03E8F010` | `00 01 01 03 05 07` |
+| 3 | `0x03E8F01C` | 3840×2160 | `0x03E8F038` | `00 01 01 03 05 07` |
+| 4 | `0x03E8F044` | 3840×2160 | `0x03E8F060` | `00 01 01 03 05 07` |
+| 5 | `0x03E8F06C` | 3840×2160 | `0x03E8F088` | `00 01 01 03 05 07` |
+| 10 | `0x03E8F134` | 1920×1080 | `0x03E8F150` | `00 01 01 03 05 07` |
+| 11 | `0x03E8F15C` | 1920×1080 | `0x03E8F178` | `00 01 01 03 05 07` |
+| 12 | `0x03E8F184` | 1920×1080 | `0x03E8F1A0` | `00 01 01 03 05 07` |
+| 13 | `0x03E8F1AC` | 1920×1080 | `0x03E8F1C8` | `00 01 01 03 05 07` |
+| 14 | `0x03E8F1D4` | 1920×1080 | `0x03E8F1F0` | `00 01 01 03 05 07` |
 
-The reference implementation defines these six-byte parameter sets:
+Records 6–9 are also 1920×1080 but use a different profile signature: `00 01 01 02 01 07`.
+
+### 2.3 AVC-row to create_ch-record mapping is now verified
+
+The matching fields in each AVC row and the corresponding full create-channel record have an exact six-field correspondence:
+
+- AVC row offsets: `+0x00, +0x08, +0x0C, +0x10, +0x14, +0x04`.
+- create-channel record offsets: `+0x00, +0x04, +0x08, +0x0C, +0x10, +0x18`.
+
+The six-field key for each AVC row was compared with all 168 full create-channel records. Each native 4K AVC row has exactly one match, at the same index:
+
+| AVC row | Unique full create_ch record |
+|---:|---:|
+| 0 | 0 |
+| 1 | 1 |
+| 2 | 2 |
+| 3 | 3 |
+| 4 | 4 |
+| 5 | 5 |
+
+The same unique match holds for HD AVC rows 10–14 and create-channel records 10–14.
+
+Hashes for the correctly bounded full records:
+- 4K full records 0–5 (240 bytes): `2b05aa2998744f7e51469720130291d8e4b357d82b6556f9b372921b2f7b1c9b`.
+- Concatenated 4K signature fields (36 bytes): `538e3d2bf1bef1356216a8835a4835c57e1941a5b099d0112a1c2d2249266241`.
+- HD full records 10–14 (200 bytes): `bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be`.
+
+The earlier conclusion that 4K record 5 had 1080p geometry was an offset error: it read `+0x24` relative to the profile field at `record+0x1C`, thereby reading the next full record's width/height at `+0x18`. The actual geometry field is `+0x18` relative to the full record base; all six native 4K records are 3840×2160.
+
+See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) for the full instruction and byte evidence.
+
+## 3. Reference-derived 4K profile families
+
+The AlphaPrism reference defines these six-byte parameter sets:
 
 | Mode family | AVC profile bytes | create-channel bytes |
 |---|---|---|
@@ -54,44 +107,45 @@ The reference implementation defines these six-byte parameter sets:
 | 4K 8-bit 4:2:2 | `7A 33 02 00 05 07` | `00 02 01 01 05 07` |
 | 4K 10-bit 4:2:2 (long-GOP) | `7A 33 02 01 04 06` | `01 02 01 03 04 06` |
 
-These are reference values, **not proposed ZV-E10 patch values**. Before any are considered for this target, the next work is to prove the table consumers and confirm that the target's encoder accepts these parameter combinations.
+These are reference values, **not approved ZV-E10 patch values**. Before any are considered for this target, the encoder profile consumer and the YC producer/input-format path must both be verified.
 
 ## 4. Relationship to the HD / 6K-to-1080 path
 
-The target's HD rows 10–14 are a separate set of 1920×1080 AVC records. The upstream Cine422 implementation changes those rows for its 10-bit 4:2:2 modes. The optional 6K-to-1080p mode also requires a separate set of HD pipeline changes involving YC/SSYC, APL0, and IMOLA.
+The target's HD AVC rows 10–14 and create-channel records 10–14 form a separate 1920×1080 configuration family. The upstream Cine422 implementation changes those rows for its 10-bit 4:2:2 modes. The optional 6K-to-1080p mode additionally requires HD pipeline changes involving YC/SSYC, APL0, and IMOLA.
 
-The ZV-E10 target already has a high-confidence IMOLA `input_image_chroma` setter at VA `0x6368C976), but its SSYC source fields and APL0 bypass are not yet fully mapped. Separately, native receiver-profile evidence does not show a 6K-class active rectangle at 59.94 fps. Therefore, the current 6K-to-1080p60 route remains blocked by stronger evidence than the 4K encoder-table route.
+The ZV-E10 target already has a high-confidence IMOLA `input_image_chroma` setter at VA `0x6368C976`, but its SSYC source fields and APL0 bypass are not fully mapped. Separately, native receiver-profile evidence does not show a 6K-class active rectangle at 59.94 fps. Therefore, the current 6K-to-1080p60 route remains blocked by stronger evidence than the native 4K encoder-table route.
 
 This means the 6K limitation should not be used to dismiss the 4K 4:2:2 modes. They are separate paths and must be assessed independently.
 
-## 5. Next gates for the 4K Cine422 path
+## 5. Exact-target GOP baseline matches the reference arrays
 
-1. Trace every code reference/consumer of the AVC row table and candidate create-channel table in the exact ZV-E10 2.03 image.
-2. Confirm that AVC rows 0–5 and the six create-channel records are selected together for native 4K recording.
-3. Compare the target's encoder field handling against the upstream Cine422 4K profile changes, including GOP and bitrate fields.
-4. Build an offline target-specific replay/model for stock → each candidate profile → stock restoration, with fail-closed byte checks.
-5. Only after these gates pass, assess whether a controlled camera test is justified.
-
-## 6. Validator coverage
-
-`audit_avcam.py` now checks:
-- all six 4K AVC rows have type 4 and 3840×2160 raster;
-- all six stock profile fields equal `64 33 01 00 05 07`;
-- all six create-channel candidate records begin with `00 01 01 03 05 07`;
-- the 600-byte AVC row-region hash and 240-byte create-channel-region hash match this exact firmware image.
-
-These checks independently passed against the re-materialized `av-cam.bin` in the analysis environment. The full audit script has not yet been run end-to-end. The checks verify target bytes and table layout; they do not emulate firmware or establish successful recording.
-
-Reference implementation: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
-
-## 2.2 Exact-target GOP baseline matches the reference arrays
-
-The six target AVC rows' stock M/N words are exactly:
+The six target AVC rows' stock M/N words are:
 
 `0x000F0003, 0x000C0003, 0x000F0003, 0x000C0003, 0x000C0003, 0x000C0003`.
 
-Their stock IDR/SL words are exactly:
+Their stock IDR/SL words are:
 
 `0x0800001E, 0x08000018, 0x0800001E, 0x08000018, 0x08000018, 0x08000018`.
 
-All twelve values were independently compared with the arrays used by the AlphaPrism reference and matched row-for-row in the pinned ZV-E10 2.03 firmware. The read-only validator now checks both arrays. See [NATIVE_4K_CANDIDATE_PROFILE_MAP.md](NATIVE_4K_CANDIDATE_PROFILE_MAP.md) for the mode-specific reference values and scope.
+All twelve values match the AlphaPrism reference arrays row-for-row. For the 10-bit 4:2:2 All-Intra candidate, the reference sets M/N to `0x00010001` and preserves each row's upper IDR/SL halfword while setting its lower halfword to `0x0001`. The resulting candidate IDR/SL word is `0x08000001` for all six verified 4K rows.
+
+## 6. Remaining gates before a camera test
+
+1. Trace how the incoming create-channel parameter object is populated from the selected AVC mode and confirm the exact request values are the ones represented by the six-field unique mapping.
+2. Trace the ZV-E10's native compressed 4K YC/IMOLA producer path and determine whether it natively supplies 8-bit or 10-bit samples. An encoder profile alone cannot create higher-precision source samples.
+3. Resolve the upstream bitrate discrepancy between the current README and C source; keep ZV-E10 bitrate/peak/CPB fields stock until a matching reference build and target limits are established.
+4. Build target-specific ARM/Thumb instruction replay for mode selection, profile changes, and byte-exact OFF restoration.
+5. Only after those offline gates pass should a controlled camera test plan be prepared.
+
+## 7. Validator coverage
+
+`audit_avcam.py` now checks:
+- the 168-entry create-channel table base resolved from the original `config_create_ch_param` LDR/ADD-PC sequence;
+- the consumer's `0x28)-byte stride and `0xA8) iteration bound;
+- 4K full records 0–5 and HD full records 10–14, including dimensions at `+0x18/+0x1A) and six-byte signatures at `+0x1C);
+- unique row-to-record field-key matches across all 168 records;
+- exact full-region hashes and the six AVC rows' GOP/profile values.
+
+The validator is a static byte and instruction-identity check. It does not emulate the encoder, prove native 10-bit YC output, or validate recorded footage.
+
+Reference implementation: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
