@@ -679,6 +679,28 @@ def main() -> int:
     print("  The source that assigns the live nonzero value to that field remains unresolved.")
 
 
+
+    print("vef_selector_table_inventory_hashes:")
+    vef_table_regions = (
+        (0x645B4E6C, 4, "bc6179b7e26b4ff5e3fad3c6124c4822d7e39d1ad8fc55838a5f8a2b398ef3da", "selector 2"),
+        (0x645B580C, 11, "805e695cdd22ac3af9a532bee58b1881639afa4441368c083e0af0b27262ab31", "selector 3/4"),
+        (0x645B4D54, 5, "c1bb5bb88c63d25232246666a59867c9dcec6259421c941a05bf80ec40cd946d", "selector 5"),
+        (0x645B4F4C, 10, "ab133c8bc1b931e7e5b919dc4d48936f6f6a8223b18fbe816e6ac3de04199b64", "selector 6 r3==1 / selector 7 r3==1 r1==2"),
+        (0x645B517C, 10, "c420646b19425aee4eb1583267acb4c510f6d3ce526dcc6bfadf455b7bdd6895", "selector 6 r3!=1 / selector 7 r3!=1 r1==2"),
+        (0x645B53AC, 10, "5cc4ef9a1fb183d14e5cbd849e032ccdfb715f072715be8d49d872db13f28a9f", "selector 7 r3==1 r1==1"),
+        (0x645B55DC, 10, "ab133c8bc1b931e7e5b919dc4d48936f6f6a8223b18fbe816e6ac3de04199b64", "selector 7 r3==1 r1==2"),
+        (0x645B5A74, 10, "de11da120ccf950b06c26ff448b706dc794c9f94d77244ac19ffb4cfd4a39fe2", "selector 7 r3!=1 r1==1"),
+        (0x645B4B24, 10, "c420646b19425aee4eb1583267acb4c510f6d3ce526dcc6bfadf455b7bdd6895", "selector 7 r3!=1 r1==2"),
+        (0x645B492C, 8, "57e485dec54a731a8e188d2de9913975f738aa0e5128944b88edb67931e6910b", "selector 11"),
+        (0x645B4AEC, 56, "5c6fb2f6072206f14067d3cdb9488e5324948ff7245bea817a562da82e096862", "selectors 8-10 fallback"),
+    )
+    for table_va, count, expected_sha, label in vef_table_regions:
+        table_data = blob[va_to_offset(table_va):va_to_offset(table_va) + count * 56]
+        actual_sha = hashlib.sha256(table_data).hexdigest()
+        if actual_sha != expected_sha:
+            raise ValueError(f"{label} table hash mismatch at {table_va:#010x}: {actual_sha}")
+        print(f"  {label}: {table_va:#010x}, {count} records, SHA-256=PASS")
+
     print("vef_pathprocessprms_selector_source:")
     # PathProcessPrms is a concrete implementation of PathProcessPrmsIf.
     prms_vtable = 0x645863C8
