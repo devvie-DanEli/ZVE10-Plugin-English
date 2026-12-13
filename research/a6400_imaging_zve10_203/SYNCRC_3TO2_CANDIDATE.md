@@ -163,3 +163,40 @@ LIMIT: read-only audit; no firmware file was written or modified.
 ```
 
 This verifies the exact candidate table transformation, not the OpenGate recording pipeline. The target selector's runtime value, resize-object handoff, and 2.03 MP4 `tkhd` behavior remain open.
+
+
+## 11. Exact-target RcResize / RcResizeCalc class and virtual-method boundary
+
+A new raw-image disassembly pass now identifies the target's resize classes directly from the supplied ZV-E10 2.03 image, rather than relying on A6400 class addresses.
+
+### Source-unit string references
+
+The exact image contains:
+- `src/RcResize.cpp` at VA `0x63FD2FDA`.
+- `src/RcResizeCalc.cpp` at VA `0x63FD318C`.
+
+The PC-relative LDR/ADD references resolve to these strings in the target image:
+- `RcResize.cpp`: 45 reference pairs were found, including the block beginning at `0x63A43BE6` and the code around the common virtual method `0x63A43F48`.
+- `RcResizeCalc.cpp`: 6 reference pairs were found at `0x63A46EAE`, `0x63A47132`, `0x63A47194`, `0x63A474F0`, `0x63A47592`, and `0x63A4762E`.
+
+### RTTI and vtable association
+
+The exact target RTTI structures identify:
+- `RcResize` type-info object at VA `0x645E5A3C`, whose name pointer resolves to `0x63FD38C4` (`8RcResize`).
+- `RcResizeCalc` type-info object at VA `0x645E5A44`, whose name pointer resolves to `0x63FD3981` (`12RcResizeCalc`).
+
+The vtable groups have the corresponding type-info pointers immediately before their function arrays:
+- `RcResize`: type-info pointer at `0x6458D7AC`, function array begins at `0x6458D7B0`.
+- `RcResizeCalc`: type-info pointer at `0x6458D7E4`, function array begins at `0x6458D7E8`.
+
+Both function arrays contain the Thumb pointer `0x63A43F49` at vtable offset `+0x1C`, i.e. the same shared virtual method entry VA `0x63A43F48`. This binds that method to both exact-target class vtable groups, rather than merely noting that the method exists somewhere in the RC subsystem.
+
+### Shared method behavior observed statically
+
+At `0x63A43F48`, the method receives an image/resize parameter object through `r1`. Its validation and configuration path reads fields including `+0x24`, `+0x28`, `+0x2C`, `+0x34`, and `+0x36`. For the accepted cases it dispatches multiple parameter groups through `0x63A427A8` and `0x63A42820`; those helpers construct fixed-size register/configuration packets and submit them through the RC control-service path (`0x63A4270C`). This is evidence of the target's class-level register-configuration endpoint. It does not by itself establish that a particular `SyncRCCalc` output object is passed to it.
+
+### What remains unproven
+
+The update-type-2 `RC_Updt` branch still passes a runtime output pointer loaded via `[*0x643D88C8 + 0x4968]` into `SyncRCCalc`. The pointer slot and context region are BSS-backed, so the resulting object identity cannot be recovered from the static image. No complete data-flow edge from that output pointer to the `RcResize` / `RcResizeCalc` parameter object has yet been proven. The aspect selector's live value during 4K24/25 recording also remains unknown.
+
+**Current interpretation:** the target's resize classes and a shared hardware-configuration virtual method are now independently identified. This materially narrows the OpenGate handoff search, but the one-byte TBB edit remains a candidate only; do not deploy it until the runtime object handoff, recording selector, geometry, and MP4 display-aspect behavior are verified.
