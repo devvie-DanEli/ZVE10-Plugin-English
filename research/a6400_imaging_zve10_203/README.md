@@ -67,3 +67,12 @@ The exact-target Cine422 table audit is also reproducible with [`audit_cine422_z
 ## Cine422 validator execution
 
 The committed target-locked validator has now been executed against the supplied `av-cam.bin` and exited successfully. See [the captured execution receipt](CINE422_VALIDATION_RUN.md) for the exact output and SHA-256 pins. This is a static structural audit only; it does not approve 4:2:2 profile bytes or prove a valid recording.
+
+
+## Additional executable audits
+
+- [Cine422 static validation receipt](CINE422_VALIDATION_RUN.md) — exact-target AVC/create-channel structure and code-window checks passed.
+- [SyncRCCalc 3:2 candidate validator](audit_syncrc_3to2_candidate.py) — read-only validator for the seven TBB branches and one-byte candidate; its result and limits are recorded in [the candidate trace](SYNCRC_3TO2_CANDIDATE.md).
+- [Arrivederci reduced-build audit](ARRIVEDERCI_PORT_AUDIT.md) — source-derived no-SABIN/no-RefAdr build path and the missing ZV-E10-specific Unicorn test requirements.
+
+These are static validation/research artifacts only. None establishes a working camera recording mode or a deployable 2.03 mod.
