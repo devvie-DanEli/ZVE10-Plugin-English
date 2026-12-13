@@ -1,6 +1,6 @@
-# Cine422 6K-to-1080p port research: ZV-E10 FW 2.03
+# Cine422 port research: ZV-E10 FW 2.03
 
-**Status: target-specific analysis has established strong evidence against a stock 6K-class 59.94-fps sensor/receiver profile; no ZV-E10 2.03 patch table or binary exists.**
+**Status: exact-target 4K AVC table structure is now verified and is the primary porting path. The optional 6K-to-1080p59.94 path remains unproven and has strong negative sensor/receiver evidence; no ZV-E10 2.03 patch table or binary exists.**
 
 This work is isolated from the existing ZV-E10 OpenGate implementation and from the separate AlphaPrism OpenGate Path A research branch. It is offline-only. No camera access, live memory writes, firmware writes, or deployment commands are included.
 
