@@ -1,6 +1,6 @@
 # Cine422 6K-to-1080p port research: ZV-E10 FW 2.03
 
-**Status: target-specific analysis started; no ZV-E10 2.03 patch table or binary exists.**
+**Status: target-specific analysis has established strong evidence against a stock 6K-class 59.94-fps sensor/receiver profile; no ZV-E10 2.03 patch table or binary exists.**
 
 This work is isolated from the existing ZV-E10 OpenGate implementation and from the separate AlphaPrism OpenGate Path A research branch. It is offline-only. No camera access, live memory writes, firmware writes, or deployment commands are included.
 
@@ -121,3 +121,8 @@ A separate native Mwrap test explicitly constructs movie-output configuration fo
 ## AlphaPrism source comparison
 
 The upstream Cine422 source treats 6K-to-1080p as a camera-specific pipeline mode. A6400 and A7C have their own SSYC/APL0/IMOLA bypass sites; A6100 and A7RM4A explicitly disable the 1080p bypass mode, while A7M3 uses a different uncompressed 1080p path. This reinforces why the ZV-E10 needs its own confirmed sensor/receiver/SSYC/IMOLA path rather than transplanted offsets or encoder-table similarity. See the [upstream implementation](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c) and the new comparison in [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md).
+
+
+## Local verification of receiver-profile evidence
+
+On 2026-12-13, the uploaded av-cam.bin SHA-256 was rechecked and matched the upstream ZV-E10 sensor-research image. Four native receiver/GetArcFrame code signatures and nine 0x100-byte receiver-profile hashes also matched the pinned image. This independently confirms the firmware identity and static data anchors. It does not rerun the upstream Unicorn mode/geometry tests or establish physical cadence. The native results still indicate that the 59.94-fps profile candidates are at most 1996 pixels wide, while 6000x3376 geometry appears only on slower profiles. See [IMX284_MODE_TRACE.md](IMX284_MODE_TRACE.md).
