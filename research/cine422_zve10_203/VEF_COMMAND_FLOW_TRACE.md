@@ -40,6 +40,43 @@ These method bodies are verified, but their field names and user-facing meanings
 
 The nearby `0x63761828` function is the `PathProcessPrms` destructor: it installs the class vtable, destroys a member at `this+0x2dc`, then calls base destructor `0x63761288`. It is **not** the `PathProcessPrmAccessor` constructor, nor is it evidence that the `PathProcessPrms` constructor has been located. The concrete `PathProcessPrms` constructor is still unresolved.
 
+## 2. Concrete PathProcessPrms constructor and VEF-owned instance array
+
+The earlier uncertainty about the concrete `PathProcessPrms` constructor is now resolved.
+
+### Base and derived vtable chain
+
+- `VEF::PathProcessPrmsIf` RTTI name: `N3VEF17PathProcessPrmsIfE`, string at `0x63F5A028`.
+- Its RTTI record is `0x645B48E4`; vtable header is `0x64586310`, with address point `0x64586318`.
+- Helper `0x63761810` installs that base-interface vtable using GOT slot `0x6463D3EC`.
+- `VEF::PathProcessPrms` RTTI name: `N3VEF15PathProcessPrmsE`, string at `0x63F5A063`.
+- Its RTTI record is `0x645B490C`; vtable header is `0x645863C0`, with address point `0x645863C8`.
+- The concrete vtable header is obtained through GOT slot `0x6463D354`.
+
+### Constructor
+
+The concrete constructor is **`0x63761AE0`**. Its verified sequence:
+1. Calls `0x63761810` to install the `PathProcessPrmsIf` base-interface vtable.
+2. Resolves the concrete vtable through GOT slot `0x6463D354`, adds eight bytes to reach its address point, and stores that pointer at `this+0`.
+3. Calls `0x637603F0` on the embedded member at `this+0x2DC`.
+4. Initializes the concrete object's state fields, including the `+0x245` flag and the internal ranges/metadata later used by its virtual methods.
+
+This is distinct from:
+- `0x637617F8`: the `PathProcessPrmAccessorIf` base-interface vtable initializer.
+- `0x63761854`: the concrete `PathProcessPrmAccessor` constructor.
+- `0x63761828`: the `PathProcessPrms` destructor, not the constructor.
+
+### VEF array owner
+
+The VEF initializer helper **`0x63760FE4`** sets up a six-element array of `PathProcessPrms` objects:
+- It sets the loop count to six.
+- The first object pointer is the owning context address plus `0x08`.
+- Each iteration calls the concrete constructor at `0x63761AE0`.
+- It advances the object pointer by `0x2F8` bytes per iteration.
+- The VEF top-level initializer at `0x63761068` calls this helper before registering the other PathProcess/VEF objects.
+
+The array layout and constructor anchors are now guarded by the read-only validator. This identifies where the six parameter wrappers are constructed, but does **not** yet identify which wrapper receives the stock movie-mode payload or what payload key is selected at runtime.
+
 ## 3. VefPathCmdSetPath construction, registration and dispatch
 
 The actual `VefPathCmdSetPath` constructor is **`0x6375E9F0`**. It calls base constructor `0x6375E9D0`, installs the vtable whose address point is `0x64585C70`, and clears its fields at `+0x04` and `+0x08`. Its RTTI is `N3VEF17VefPathCmdSetPathE` at `0x63F59D04`; the RTTI record is `0x645B4728`. The constructor obtains the vtable header through GOT slot `0x646407CC`, which contains `0x64585C68`.
@@ -54,7 +91,7 @@ That adapter bridge is separate from the PathManager payload getter/setter path.
 
 ## 4. Remaining questions
 
-1. Locate the concrete `PathProcessPrms` constructor and the caller(s) of its virtual setter at `0x63D04264`.
+1. Locate the caller(s) of the `PathProcessPrms` virtual setter at `0x63D04264` and determine which of the six constructed wrappers receives the stock movie-mode payload.
 2. Determine what object is stored at `PathProcessPrmAccessor.this+0x04`, and why its `+0x6c` view is used.
 3. Trace the data/command producer that populates `PathProcessPrms.this+0x0c`, then prove whether its first `u16` is one of the PathManager keys 0–14.
 4. Only after that, map the selector to the camera's stock recording settings and compare the selected IMX284 provider/receiver profile with the encoder row.
