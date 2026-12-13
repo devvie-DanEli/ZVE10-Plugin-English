@@ -163,3 +163,19 @@ The wrapper's principal candidate scan begins at index 4 and advances through th
 The read-only script [`audit_cine422_zve10_203.py`](audit_cine422_zve10_203.py) is pinned to the exact ZV-E10 2.03 image SHA-256. It checks the six 4K AVC rows, the AVC sentinel index, the complete 168-row create-channel table, the first 93 cross-table field alignments, and SHA-256 hashes of the three audited code windows. It was rerun against the supplied `av-cam.bin` and passed every structural/hash check.
 
 The script intentionally does **not** validate menu-selected runtime indices or prove 4:2:2 clips can be encoded. It fails closed on a different firmware image or changed code/data windows.
+
+
+## 8. Request-object match details and remaining caller edge
+
+Disassembly of the exact wrapper at VA `0x639FD7CC` confirms the same request object is used for the AVC and create-channel selection sequence:
+
+- The wrapper retains the caller's request pointer in `r5`.
+- It calls the AVC resolver at `0x639FB080` with that request pointer, which compares six AVC-row fields against request offsets `+0x6EC`, `+0x6EE`, `+0x6F8`, `+0x700`, `+0x704`, and `+0x718`.
+- It then scans the 168 create-channel records at `0x63E8EFA4` in `0x28)-byte steps. The comparisons use request offsets `+0x14`, `+0x20`, `+0x1C`, `+0x34`, `+0x08`, and `+0x0A`.
+- When a matching record is found, the wrapper calls the create-channel record helper at `0x639FD6F4` to copy the corresponding row into its output structure. The helper itself derives the 4K output raster fields from the mode group and copies the channel-format fields from the row.
+
+This verifies the two table lookups are coupled through one request object. It does **not** reveal how the request object's fields are initially set for the camera's user-facing 4K frame-rate / codec / recording-quality choices.
+
+A scan of the `av-cam.bin` code and data found no direct Thumb `BL` call to the wrapper entry and no raw little-endian code-pointer literal for `0x639FD7CD`. That does not prove the dispatcher is outside `av-cam.bin` (an indirect dispatch or a dynamically registered callback remains possible); it only means the incoming call edge has not been statically located in this image. The request-object producer and the wrapper's runtime caller remain explicit open items.
+
+**Next decision gate:** do not change the profile bytes yet. First locate the producer/dispatcher that fills the request object, or obtain a read-only runtime dump of the relevant request fields during stock 4K 24p/25p/30p operation. Until then, row identities can be structurally audited but not assigned confidently to the visible recording modes.
