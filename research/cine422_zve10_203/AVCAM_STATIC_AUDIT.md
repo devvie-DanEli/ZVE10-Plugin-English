@@ -100,6 +100,14 @@ This distinguishes the actual producer from the separate VDF input-command build
 
 The local read-only validator now checks ten producer/serializer/accessor code signatures against the exact uploaded av-cam.bin. This validates the code anchors, not the runtime values of the native YUVInfo fields or the identity of the three SSYC patch words.
 
+### 4.2 VEF YC attachment type reaches the native allocator
+
+The upstream ZV-E10 producer trace follows the VEF table-record field at +0x28 into both the ImageSizeInfo `unit_type` field and the native RDV allocator. Relevant sites are 0x6374CDD8/0x6374CDE0 (metadata type write), 0x6374D08E/0x6374D09C/0x6374D0A2 (allocator argument/call), 0x637545EC (allocator entry), 0x6375462A/0x6375463C (DMM request setup), 0x63754662/0x63754666 (returned handle), and 0x6374D0CE/0x6374D0D0 (handle attached to ImageSizeInfo). The allocator routes through DMM queue 0x0061003C with command 12.
+
+The upstream native-instruction replay reports that the exercised 1920×1080 and 1280×720 geometry records use `unit_type=0x295`, `yc_compress=1`, and `strip_width=64`; 640×480 uses the same type with compression 0. The exercised builder does not assign the YC bit-depth byte. These are native metadata/allocator results, not evidence of actual pixel packing or a 10/12-bit producer. They also do not identify the three Cine422 SSYC runtime words: the producer's table-record source and the selected record for each stock movie mode still need to be mapped.
+
+The local validator now checks eight VEF/allocator code signatures in addition to the out_pin0_send serializer/share/send path. This independently confirms the code anchors in the exact uploaded image; it does not replay the allocator or prove live table selections.
+
 ## 5. Liro mode configuration: what the 0x2d9 match actually proves
 
 The ZV-E10 has a Liro startup path at `0x6391AE58`, which calls a mode-record builder at `0x6391B21C`. That routine uses helper `0x63D8DD46` to write 0x24-byte mode descriptors.
