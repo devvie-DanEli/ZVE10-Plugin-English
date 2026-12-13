@@ -579,6 +579,24 @@ def main() -> int:
     print("  Producer is inline in SystemCmdSysv::Execute; 0x6374C55A is a source label, not a function entry.")
     print("  The +0xB80/+0xB88/+0xB90 property builders are separate VDF input-command paths.")
 
+
+    print("vef_yc_attachment_allocator_path:")
+    vef_sites = (
+        (0x6374CDD8, bytes.fromhex("d8 f8 28 30 00 22 e2 60 63 60"), "VEF table-record unit_type to ImageSizeInfo"),
+        (0x6374D08E, bytes.fromhex("d8 f8 28 70 1b 68 98 47"), "VEF table-record unit_type to RDV allocator"),
+        (0x6374D0A2, bytes.fromhex("07 f0 a3 fa 30 b1"), "VEF RDV allocator callsite"),
+        (0x6374D0CE, bytes.fromhex("b2 8b 22 81 01 23"), "VEF returned handle to ImageSizeInfo"),
+        (0x637545EC, bytes.fromhex("2d e9 ff 41 15 46 00 26 07 46 d6 80"), "native RDV allocator entry"),
+        (0x6375462A, bytes.fromhex("67 60 84 bf 40 f6 ff 72 ad f8 0e 20 0c 22"), "RDV allocator DMM request setup"),
+        (0x6375463C, bytes.fromhex("22 80 00 22 62 80 1b 11 a2 82"), "RDV allocator DMM request type/command"),
+        (0x63754662, bytes.fromhex("a3 88 22 89 ab 80 04 f1 10 03 64 88"), "RDV allocator response handle"),
+    )
+    for va, signature, label in vef_sites:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+    print("  VEF reads table-record+0x28 as unit_type and forwards it to the native RDV allocator.")
+    print("  The known exercised HD geometry records use type 0x295; this is not a proof that all modes use 0x295.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
