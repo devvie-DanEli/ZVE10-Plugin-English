@@ -201,3 +201,10 @@ The table and VEF initializer establish:
 - Key 15 aliases key 0 / object 0x642572A8.
 
 This directly connects the PathProcessPrms key to the previously identified classes. It still does not identify which key stock movie recording sends, since the producer of the PathProcessPrms payload and its mapping to camera menu recording modes are unresolved. The validator now verifies the entire 16-entry lookup table hash, both object-address loads, constructor calls and registration callsites. The full script remains unexecuted end-to-end. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
+
+
+## VEF command flow and PathProcess parameter classes
+
+The SetPath command's construction and adapter path are now traced separately from the PathManager payload lookup. The research distinguishes the `PathProcessPrmAccessor` singleton from the `PathProcessPrms` parameter wrapper, identifies the actual `VefPathCmdSetPath` constructor and registration call, and maps the additional `PathProcessPrms` metadata vtable methods used by its handler. The setter caller for `PathProcessPrms.this+0x0c` and the user-facing movie-mode mapping remain open. See [VEF_COMMAND_FLOW_TRACE.md](VEF_COMMAND_FLOW_TRACE.md) and the new checks in `audit_avcam.py`.
+
+This narrows the command-flow investigation but does not change the 1080p60 conclusion: encoder row 10 exists, but stock 59.94-fps receiver profiles do not show the full-width 6K-class active geometry. No deployable 1080p60 patch is claimed.
