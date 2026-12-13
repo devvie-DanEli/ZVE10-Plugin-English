@@ -757,8 +757,8 @@ def main() -> int:
     check_exact(blob, va_to_offset(0x63761B94),
                 bytes.fromhex("70 b5 08 4c 08 4b 7c 44 e5 58 28 46 ff f7 58 fe"),
                 "PathProcessPrmAccessor static initializer")
-    if u32(blob, va_to_offset(0x63761BA0)) & 0xFFFF != 0xFFF7:
-        raise ValueError("PathProcessPrmAccessor constructor callsite missing")
+    check_exact(blob, va_to_offset(0x63761BA0), bytes.fromhex("ff f7 58 fe"),
+                "PathProcessPrmAccessor constructor callsite")
     check_exact(blob, va_to_offset(0x63761BB2), bytes.fromhex("7f f3 f7 bf"),
                 "PathProcessPrmAccessor registration helper tail")
     check_exact(blob, va_to_offset(0x63D0420E), bytes.fromhex("40 68 70 47"),
