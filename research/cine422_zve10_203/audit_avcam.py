@@ -731,6 +731,65 @@ def main() -> int:
     print("  This identifies the selector's immediate data source, not the producer or user-facing meaning of that u16.")
 
 
+    print("vef_pathprocessprms_concrete_constructor_and_instance_array:")
+
+    # PathProcessPrmsIf base and concrete PathProcessPrms RTTI/vtable chain.
+    # Function 0x63761810 installs the PathProcessPrmsIf base vtable.
+    check_exact(blob, va_to_offset(0x63761810),
+                bytes.fromhex("03 4b 04 4a 7b 44 9b 58 08 33 03 60 70 47"),
+                "PathProcessPrmsIf vtable initializer")
+    base_got = (((0x63761814 + 4) & ~3) +
+                u32(blob, va_to_offset(0x63761820)) +
+                u32(blob, va_to_offset(0x63761824))) & 0xFFFFFFFF
+    if base_got != 0x6463D3EC or u32(blob, va_to_offset(base_got)) != 0x64586310:
+        raise ValueError("PathProcessPrmsIf vtable GOT/header mismatch")
+    if u32(blob, va_to_offset(0x64586314)) != 0x645B48E4:
+        raise ValueError("PathProcessPrmsIf RTTI record mismatch")
+    base_if_name = b"N3VEF17PathProcessPrmsIfE\x00"
+    if blob[va_to_offset(0x63F5A028):va_to_offset(0x63F5A028)+len(base_if_name)] != base_if_name:
+        raise ValueError("PathProcessPrmsIf RTTI name mismatch")
+
+    # Concrete constructor: base vptr setup, concrete vptr replacement,
+    # and initialization of the embedded member at this+0x2dc.
+    check_exact(blob, va_to_offset(0x63761AE0),
+                bytes.fromhex("70 b5 04 46 ff f7 94 fe 28 4d 29 4b 7d 44 eb 58 04 f5 37 75 28 46 08 33 23 60"),
+                "PathProcessPrms constructor and vtable installation")
+    check_exact(blob, va_to_offset(0x63761AF8), bytes.fromhex("23 60"),
+                "PathProcessPrms concrete vptr store")
+    derived_got = (((0x63761AEC + 4) & ~3) +
+                   u32(blob, va_to_offset(0x63761B8C)) +
+                   u32(blob, va_to_offset(0x63761B90))) & 0xFFFFFFFF
+    if derived_got != 0x6463D354 or u32(blob, va_to_offset(derived_got)) != 0x645863C0:
+        raise ValueError("PathProcessPrms concrete vtable GOT/header mismatch")
+    if u32(blob, va_to_offset(0x645863C4)) != 0x645B490C:
+        raise ValueError("PathProcessPrms concrete RTTI record mismatch")
+    prms_name = b"N3VEF15PathProcessPrmsE\x00"
+    if blob[va_to_offset(0x63F5A063):va_to_offset(0x63F5A063)+len(prms_name)] != prms_name:
+        raise ValueError("PathProcessPrms concrete RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x63761AE4), bytes.fromhex("ff f7 94 fe"),
+                "PathProcessPrms base-interface setup call")
+    check_exact(blob, va_to_offset(0x63761AFA), bytes.fromhex("fe f7 79 fc"),
+                "PathProcessPrms embedded-member initialization call")
+
+    # The VEF initializer constructs six PathProcessPrms records in a
+    # contiguous 0x2f8-byte stride array beginning at context+0x08.
+    check_exact(blob, va_to_offset(0x63760FE4),
+                bytes.fromhex("f8 b5 04 46 ff f7 68 fe 17 4d 26 46 17 4b 7d 44 eb 58 06 25 08 33 46 f8 08 3b 37 46 38 46"),
+                "VEF PathProcessPrms array initializer")
+    check_exact(blob, va_to_offset(0x63760FF6), bytes.fromhex("06 25"),
+                "VEF PathProcessPrms instance count")
+    check_exact(blob, va_to_offset(0x63761002), bytes.fromhex("00 f0 6d fd"),
+                "VEF PathProcessPrms constructor loop call")
+    check_exact(blob, va_to_offset(0x6376100A), bytes.fromhex("07 f5 3e 77"),
+                "VEF PathProcessPrms array stride 0x2f8")
+    check_exact(blob, va_to_offset(0x6376100E), bytes.fromhex("f7 e7"),
+                "VEF PathProcessPrms constructor loop back-edge")
+    check_exact(blob, va_to_offset(0x63761078), bytes.fromhex("ff f7 b4 ff"),
+                "VEF initializer calls PathProcessPrms array initializer")
+    print("  PathProcessPrmsIf base RTTI/vtable: PASS")
+    print("  PathProcessPrms concrete constructor and RTTI/vtable: PASS")
+    print("  Six PathProcessPrms instances, 0x2f8-byte stride: PASS")
+
     print("vef_pathprocessprm_accessor_and_command_adapter:")
 
     # PathProcessPrmAccessor RTTI/vtable and its statically registered instance.
