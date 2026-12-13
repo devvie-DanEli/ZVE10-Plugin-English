@@ -141,3 +141,25 @@ A second exact-instruction calculation of the PC-relative literals in the update
 The image bytes at both addresses are zero-filled. `0x643D85EC` is the BSS context-object region passed directly as `r0`; `0x643D88C8` is the BSS pointer slot dereferenced by the caller to find the output owner. Their live contents and the resulting output-object address cannot be recovered from the static firmware file.
 
 This corrects the prior `0x644D...` transcription by `0x10000`; the TBB table address and one-byte candidate are unchanged. No patch was applied.
+
+
+## 10. Executable static validator
+
+A read-only validator is now committed at [`audit_syncrc_3to2_candidate.py`](audit_syncrc_3to2_candidate.py). It was executed against the supplied exact-target `av-cam.bin` and passed all target identity, stock-table hash, seven TBB destination, and in-memory candidate checks.
+
+Captured pass summary:
+
+```text
+PASS: exact ZV-E10 2.03 av-cam.bin identity
+PASS: stock TBB table at VA 0x6394DE4E / PA 0x0394DE4E
+PASS: all seven stock selector destinations match the disassembly
+PASS: in-memory candidate changes only selector 0 from 16:9 case to 3:2 case
+PASS: stock table SHA-256     33d441ecf87c8b0e3fee8524ef27dc5f934c719a030e0fd029673bca719c7011
+PASS: candidate table SHA-256 3845e88d69a6689880bce8578f16b57c4209485915040b6973355d29f6812d11
+CANDIDATE ONLY: PA 0x0394DE4E, byte 0x0A -> 0x04
+LIMIT: this does not prove selector 0 is active during 4K24/25 recording.
+LIMIT: no downstream RC0/RC1 geometry or MP4 display-aspect result is validated.
+LIMIT: read-only audit; no firmware file was written or modified.
+```
+
+This verifies the exact candidate table transformation, not the OpenGate recording pipeline. The target selector's runtime value, resize-object handoff, and 2.03 MP4 `tkhd` behavior remain open.
