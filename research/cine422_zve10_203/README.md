@@ -225,22 +225,20 @@ The exact firmware audit identifies four matching Connect/Disconnect call sequen
 The original payload initializer and its mapping to the stock movie-recording options remain unresolved. Full details: [VEF_SETTER_CALLSITE_TRACE.md](VEF_SETTER_CALLSITE_TRACE.md).
 
 
-## 4K Cine422 path: first exact-target table verification
+## 4K Cine422 path: exact-target table consumer now mapped
 
-The exact ZV-E10 2.03 image has now been re-materialized and its SHA-256 rechecked. A new target-specific trace, [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md), records the six native 3840×2160 AVC rows and the six-record create-channel candidate.
+The exact ZV-E10 2.03 image SHA-256 remains pinned. The native 4K AVC rows and the full create-channel table are now mapped to their target-side consumer.
 
 Verified against the pinned image:
-- AVC rows 0–5 are type 4, 3840×2160, and carry the same stock six-byte profile as the upstream Cine422 reference's stock 4K profile.
-- The six create-channel candidate records each begin with the same stock six-byte sequence as the upstream reference's `CH_STK`.
-- Both exact region hashes are now enforced by `audit_avcam.py`.
+- AVC rows 0–5 are type 4, 3840×2160, and carry the stock profile expected by the upstream Cine422 reference.
+- The full create-channel table begins at PA `0x03E8EFA4`, has 168 records at stride `0x28), and is directly resolved by the ZV-E10 `config_create_ch_param` code at file offset `0x004377CC`.
+- Width/height live at full-record offsets `+0x18/+0x1A`; the six-byte create-channel profile lives at `+0x1C`.
+- AVC rows 0–5 each have one unique matching create-channel record 0–5 across the 168-entry table. HD rows 10–14 likewise map uniquely to records 10–14.
+- The 4K records are all 3840×2160. The previous claim that record 5 was 1080p was an offset error and has been corrected in both the documentation and read-only validators.
 
-This is a more promising independent route than the optional 6K-to-1080p60 mode. It is not yet proof of a working 4K 4:2:2 mode: the target-specific code references/consumers of the AVC and create-channel tables still need to be mapped, then the candidate profile transitions need offline replay. No patch values have been approved for this target and no camera-side changes were made.
+The detailed instruction trace, record field mapping, hashes, and correction are in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) and [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md).
 
-## Create-channel geometry correction (2026-12-14)
-
-A direct per-record inspection of the candidate create-channel tables found that the six-record block at `0x03E8EFC0` contains five 3840×2160 entries and one 1920×1080 entry. The separate five-record block at `0x03E8F150` contains five 1920×1080 entries. The repeated stock six-byte signature therefore does not prove a one-to-one mapping to AVC rows 0–5. The updated read-only validator now checks the geometry words, and the detailed evidence is in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
-
-This does not change the current stop condition: there is still no ZV-E10 2.03 Cine422 patch table or deployable binary. The 4K encoder/create-channel consumers and the 4:2:2 producer/consumer path must be identified before preparing a camera test.
+This closes the main static table-mapping gap. It does **not** prove that reference 4:2:2 values produce correct ZV-E10 recordings. Native YC sample precision, input format/chroma ownership, bitrate safety, and target-specific ARM/Thumb replay remain open. No deployable patch or binary has been prepared, and no camera-side changes were made.
 
 ## Existing hires feature vs native 4K Cine422
 
@@ -252,7 +250,7 @@ The existing APL0 candidate at `0x639253AC` is now disassembled with its replace
 
 ## Upstream native 4K reference update
 
-The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. Its A6100 and A7RM4A variants still retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. This supports keeping the ZV-E10 native 4K path separate from the still-unproven HD bypass. The ZV-E10 consumer/call path remains to be confirmed. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md).
+The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. The ZV-E10's own `config_create_ch_param` consumer is now mapped and the six 4K AVC rows uniquely match full create-channel records 0–5; its separate HD rows 10–14 match create-channel records 10–14. The A6100 and A7RM4A variants also retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md) and [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
 
 ## Native 4K profile candidates and offline model
 
