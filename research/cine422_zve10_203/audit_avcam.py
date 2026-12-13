@@ -195,6 +195,46 @@ def main() -> int:
     )
     print("  selected record index reused by descriptor helper at all four callsites: PASS")
 
+    # Verify sfmc_enc_codec_video::open -> image-info field transfer.
+    # The helper is passed the PIN_YC_IMAGE_SIZE_INFO pointer in r1 and an
+    # output block at open_param+0x3c in r3.
+    check_exact(blob, 0x0C8848, bytes.fromhex("2d e9 f0 47"),
+                "sfmc_enc_codec_video::open entry")
+    check_exact(blob, 0x0C8968,
+                bytes.fromhex("17 ab 15 90 20 46 fd f7 d9 ff"),
+                "open passes ImageSizeInfo to metadata helper")
+    check_exact(blob, 0x0C6924, bytes.fromhex("2d e9 f0 43"),
+                "codec open ImageSizeInfo normalization helper entry")
+    check_exact(blob, 0x0C6958,
+                bytes.fromhex("91 f8 2f 30 02 2b 04 d0 03 2b 02 d0 01 2b 18 bf 00 23 a3 61"),
+                "YC compression byte +0x2f normalized to 0..3 at output +0x18")
+    check_exact(blob, 0x0C696C,
+                bytes.fromhex("91 f8 36 30 03 b1 01 23 63 61 00 23 e3 61"),
+                "YC depth-related byte +0x36 collapsed to boolean; chroma field zeroed")
+    codec_metadata_labels = (
+        (0x0C760A, 0x0C7610, 0x0C789C, 0x95EF6A,
+         bytes.fromhex("23 6d"), "input_image_bit_depth", 0x50),
+        (0x0C763C, 0x0C7642, 0x0C78A0, 0x95EF9F,
+         bytes.fromhex("63 6d"), "input_image_compress", 0x54),
+        (0x0C766E, 0x0C7674, 0x0C78A4, 0x95EFD4,
+         bytes.fromhex("a3 6d"), "input_image_chroma", 0x58),
+    )
+    for ldr, add, pool, expected_string, field_load, label, field_offset in codec_metadata_labels:
+        literal = u32(blob, pool)
+        resolved = literal + add + 4  # Thumb high-register ADD reads PC = insn + 4.
+        if resolved != expected_string:
+            raise ValueError(
+                f"{label} diagnostic-string target mismatch: {resolved:#x}"
+            )
+        check_exact(blob, ldr + 4, bytes.fromhex("7b 44"),
+                    f"{label} diagnostic ADD-PC")
+        check_exact(blob, add + 4, field_load,
+                    f"{label} diagnostic field load at +{field_offset:#x}")
+    print("  codec open parameter labels/field offsets +0x50/+0x54/+0x58: PASS")
+    print("  ImageSizeInfo byte +0x36 -> bit-depth boolean (0/1), not numeric depth: PASS")
+    print("  ImageSizeInfo byte +0x2f -> compress enum 0..3; open input_image_chroma field set to 0: PASS")
+    print("  This does not establish the actual YC sample precision or 4:2:2 producer format.")
+
     print("create_ch_geometry_and_signatures:")
     create_ch_geometries = {}
     for label, first_index, nrows, expected_geometry in (
