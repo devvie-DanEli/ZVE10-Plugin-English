@@ -678,6 +678,73 @@ def main() -> int:
     print("  VEF::PathManager vtable +0x18 dispatches through a dynamic selector field at this+0x14F4.")
     print("  The source that assigns the live nonzero value to that field remains unresolved.")
 
+
+    print("vef_pathprocessprms_selector_source:")
+    # PathProcessPrms is a concrete implementation of PathProcessPrmsIf.
+    prms_vtable = 0x645863C8
+    if u32(blob, va_to_offset(prms_vtable - 4)) != 0x645B490C:
+        raise ValueError("PathProcessPrms vtable RTTI pointer mismatch")
+    if u32(blob, va_to_offset(prms_vtable + 8)) != 0x63D04261:
+        raise ValueError("PathProcessPrms +0x08 payload getter mismatch")
+    if u32(blob, va_to_offset(prms_vtable + 0x14)) != 0x63D04265:
+        raise ValueError("PathProcessPrms +0x14 payload setter mismatch")
+    prms_name = b"N3VEF15PathProcessPrmsE\\x00"
+    if blob[va_to_offset(0x63F5A063):va_to_offset(0x63F5A063)+len(prms_name)] != prms_name:
+        raise ValueError("PathProcessPrms RTTI name mismatch")
+    check_exact(blob, va_to_offset(0x63D04260), bytes.fromhex("c0 68 70 47"),
+                "PathProcessPrms payload getter")
+    check_exact(blob, va_to_offset(0x63D04264), bytes.fromhex("c1 60 70 47"),
+                "PathProcessPrms payload setter")
+    check_exact(blob, va_to_offset(0x63D04124),
+                bytes.fromhex("89 46 00 27 9b 68 98 47 33 46 98 46 26 46 03 90"),
+                "PathManager reads PathProcessPrms payload pointer")
+    check_exact(blob, va_to_offset(0x63D0417A),
+                bytes.fromhex("13 88 62 68 cb f8 00 30 52 f8 23 00"),
+                "PathManager copies payload first halfword into +0x14f4")
+    check_exact(blob, va_to_offset(0x63D04152),
+                bytes.fromhex("05 f1 34 0b 08 30 69 6b 2a 6b 98 47 07 2f"),
+                "PathManager dynamic selector field base")
+    print("  PathProcessPrms +0x08 returns its payload pointer from object+0x0c.")
+    print("  PathManager reads the payload's first u16 and stores it at this+0x14f4 before VEF table selection.")
+    print("  This identifies the selector's immediate data source, not the producer or user-facing meaning of that u16.")
+
+    print("vef_selector11_table:")
+    check_exact(blob, va_to_offset(0x63761F7A),
+                bytes.fromhex("2e 4b 2e 4a 7b 44 7a 44 1a 60 08 22 2d 4b 7b 44 1c 80 10 bd"),
+                "VEF selector 11 table assignment")
+    mode11_slot = thumb_add_pc(0x63761F7E, thumb_ldr_literal(0x63761F7A, 0xB8))
+    mode11_table = thumb_add_pc(0x63761F80, thumb_ldr_literal(0x63761F7C, 0xB8))
+    mode11_count_slot = thumb_add_pc(0x63761F88, thumb_ldr_literal(0x63761F86, 0xB4))
+    if (mode11_slot, mode11_table, mode11_count_slot) != (0x6425961C, 0x645B492C, 0x6449A782):
+        raise ValueError("VEF selector 11 table assignment mismatch")
+    mode11_bytes = blob[va_to_offset(mode11_table):va_to_offset(mode11_table) + 8 * 56]
+    mode11_hash = hashlib.sha256(mode11_bytes).hexdigest()
+    if mode11_hash != "57e485dec54a731a8e188d2de9913975f738aa0e5128944b88edb67931e6910b":
+        raise ValueError(f"VEF selector 11 table hash mismatch: {mode11_hash}")
+    mode11_expected = (
+        ((1920,1080),(1920,1080),(1920,1080),0x3FE),
+        ((1920,1080),(1280,720),(1280,720),0x294),
+        ((1440,1080),(1280,720),(1280,720),0x294),
+        ((1280,720),(1280,720),(1280,720),0x294),
+        ((1920,540),(1920,1080),(1920,1080),0x3FE),
+        ((1920,540),(1280,720),(1280,720),0x294),
+        ((1440,540),(1280,720),(1280,720),0x294),
+        ((0,0),(1280,720),(1280,720),0x294),
+    )
+    for index, (lookup, valid, canvas, unit_type) in enumerate(mode11_expected):
+        off = va_to_offset(mode11_table + index * 56)
+        actual = (
+            struct.unpack_from("<HH", blob, off + 0x0C),
+            struct.unpack_from("<HH", blob, off + 0x14),
+            struct.unpack_from("<HH", blob, off + 0x18),
+            u32(blob, off + 0x28),
+        )
+        if actual != (lookup, valid, canvas, unit_type):
+            raise ValueError(f"VEF selector 11 record {index} mismatch: {actual!r}")
+    print(f"  Selector 11 selects 8 records at 0x645B492C; SHA-256={mode11_hash}: PASS")
+    print("  This table has a 1920x1080 record using unit type 0x3FE and HD resize records using 0x294.")
+    print("  It remains a VEF path table; neither its user-facing mode nor its relationship to Cine422 is established.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
