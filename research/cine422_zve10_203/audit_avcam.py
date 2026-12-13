@@ -117,14 +117,33 @@ def main() -> int:
         )
 
     print("create_ch_table_candidates:")
+    create_ch_geometries = {}
     for label, pa, nrows in (("4k", CH4_BASE_PA, 6), ("hd", CHHD_BASE_PA, 5)):
         off = pa_to_offset(pa)
         print(f"  {label}_base_pa={pa:#010x} file_offset={off:#x}")
+        geometries = []
         for index in range(nrows):
             entry = off + index * CH_STRIDE
             if blob[entry : entry + 6] != bytes.fromhex("00 01 01 03 05 07"):
                 raise ValueError(f"{label} create_ch candidate row {index} signature mismatch")
+            geometry = u32(blob, entry + 0x24)
+            geometries.append(geometry)
+        create_ch_geometries[label] = geometries
+        if label == "4k":
+            expected = [0x08700F00] * 5 + [0x04380780]
+            if geometries != expected:
+                raise ValueError(
+                    "4K create_ch candidate geometry sequence mismatch: "
+                    + ", ".join(f"{value:#010x}" for value in geometries)
+                )
+        else:
+            if geometries != [0x04380780] * 5:
+                raise ValueError(
+                    "HD create_ch candidate geometry sequence mismatch: "
+                    + ", ".join(f"{value:#010x}" for value in geometries)
+                )
         print(f"  {label}_rows={nrows} stride={CH_STRIDE:#x} signature=PASS")
+        print("  geometry_u32_at_+0x24=" + ", ".join(f"{value:#010x}" for value in geometries))
 
     # Exact-target 4K Cine422 encoder/create_ch inventory.
     # These are stock-state anchors only; the table consumer/callsite mapping
