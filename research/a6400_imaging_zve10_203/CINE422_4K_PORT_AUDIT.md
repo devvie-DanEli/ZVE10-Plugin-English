@@ -179,3 +179,19 @@ This verifies the two table lookups are coupled through one request object. It d
 A scan of the `av-cam.bin` code and data found no direct Thumb `BL` call to the wrapper entry and no raw little-endian code-pointer literal for `0x639FD7CD`. That does not prove the dispatcher is outside `av-cam.bin` (an indirect dispatch or a dynamically registered callback remains possible); it only means the incoming call edge has not been statically located in this image. The request-object producer and the wrapper's runtime caller remain explicit open items.
 
 **Next decision gate:** do not change the profile bytes yet. First locate the producer/dispatcher that fills the request object, or obtain a read-only runtime dump of the relevant request fields during stock 4K 24p/25p/30p operation. Until then, row identities can be structurally audited but not assigned confidently to the visible recording modes.
+
+
+## 9. Cross-donor warning: encoded 10-bit is not proof of a 10-bit sensor-to-encoder path
+
+A later AlphaPrism donor audit of the **A6400 / PXW-Z90 CXD90045 family** adds an important distinction for this port. Its evidence E0815 separates the ARM-side encoder input format from the codec's internal/output format. In that donor family, the codec can be configured for a High 4:2:2 10-bit profile while the incoming image path is still 8-bit 4:2:2 (InputFormat 3) or 8-bit 4:2:0 (InputFormat 6). The donor audit explicitly concludes that this is not proof of greater-than-8-bit sensor precision reaching DRAM; the input and output/internal format fields are independent.
+
+This is **not a ZV-E10 2.03 finding** and must not be copied as its format contract. It changes the acceptance criteria for this investigation:
+
+1. A successful 10-bit container/profile selection is not enough to claim true 10-bit source precision.
+2. A 4:2:2 encoder profile is not enough to prove the YC producer supplies 4:2:2 samples.
+3. The ZV-E10 path must independently establish the producer-side `input_image_chroma` and bit-depth/packing metadata, then follow those values through YC/SSYC/IMOLA into the codec request.
+4. A valid sample clip must be checked for both the encoded SPS/PPS/profile/chroma/bit-depth signalling and actual sample precision/chroma. Metadata alone cannot prove the sensor-to-encoder path.
+
+This strengthens the existing Gate C requirement: the target-specific IMOLA `input_image_chroma` setter at VA `0x6368C976` and the unresolved YC/SSYC producer are not optional polish; they are necessary evidence before calling Cine422 a real 4:2:2 port. The A6400 donor report is useful as a failure-mode reference only, not as proof of ZV-E10 compatibility.
+
+Reference: AlphaPrism E0815, [ILCE-6400 / PXW-Z90 10-bit pre-IMOLA pipeline audit](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/docs/evidence/0815-a6400-cxd90045-10bit-pre-imola-donor-audit.md).
