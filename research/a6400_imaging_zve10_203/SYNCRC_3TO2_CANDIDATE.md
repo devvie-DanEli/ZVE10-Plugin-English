@@ -113,3 +113,18 @@ Before the one-byte candidate at PA `0x0394DE4E` can be used:
 5. Verify the MP4 `tkhd` dimensions using the exact ZV-E10 2.03 `libmpr.so` before claiming an OpenGate result in edited footage or NLEs.
 
 Until all five items are satisfied, this remains a static patch candidate rather than a deployable mod.
+
+
+## 8. Exact-target caller state and RC class boundary
+
+A further read-only call-chain pass closed the direct caller and clarified what is still missing:
+
+- `RC_Updt` helper: VA `0x63952B48`; its update-type-2 branch calls `SyncRCCalc` at VA `0x6394DCAC` from callsite `0x63952BC6`.
+- In that branch, the calculator's context argument is the literal-resolved pointer `0x644D85EC`; the output argument is loaded from `[*0x644D88C8 + 0x4968]`. Both are BSS/runtime pointer slots in the static image, so their live targets are not recoverable from the raw firmware file alone.
+- The only direct caller that passes update type 2 is VA `0x63953254`. It is gated by three nonzero bytes in the context object at offsets `+0xA3`, `+0x5F8`, and `+0x551`. A second direct caller at `0x63953BDA` selects update type 0 or 3 from bits 14–16 of `context+0x6A4`; that path does not call `SyncRCCalc`.
+- Inside `SyncRCCalc`, the aspect selector load is `[[context+0x0C]+0x80]`. It is a runtime field, not a fixed constant in the firmware image.
+- Existing ZV-E10 capture-profile traces show `RC_Updt S/E` during both Live View and a 4K24 recording session. Those traces only establish that the routine executes in those sessions; they do not dump the selector or output structure.
+
+The same firmware contains C++ RTTI/type-name records for `RcResize` and `RcResizeCalc`. Their type-info objects are at VA `0x645E5A3C` and `0x645E5A44`, and the corresponding vtable regions include the common hardware-configuration method at VA `0x63A43F48`. That method writes RC horizontal/vertical register groups through MMIO helper calls. Its existence is now confirmed as a target-specific RC resize path; however, no data-flow edge has yet been proven from the `SyncRCCalc` output pointer to the `RcResize` method's parameter object. Do not treat the method address or A6400's vtable slot as an approved patch location.
+
+**Next proof required:** resolve the runtime object behind `[*0x644D88C8 + 0x4968]`, identify the producer of `[[context+0x0C]+0x80]`, and trace the geometry object to the `RcResize` call/dispatch. Until then, the 16:9→3:2 one-byte TBB edit remains a candidate only.
