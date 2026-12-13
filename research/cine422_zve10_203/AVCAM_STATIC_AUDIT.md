@@ -141,6 +141,57 @@ The internal selector arguments must not be equated with camera menu modes. A vt
 
 The exact uploaded image's table bytes were checked locally: 616-byte table SHA-256 805e695cdd22ac3af9a532bee58b1881639afa4441368c083e0af0b27262ab31. The updated static validator checks the selector code signatures, reconstructs the mode-3/mode-4 PC-relative table assignments, checks all 11 record field tuples, and verifies the table hash. These are static checks, not a new execution of the upstream Unicorn harness or a physical capture.
 
+### 4.4 PathManager's dynamic selector is supplied by a PathProcessPrms payload
+
+The PathManager vtable at 0x64586280 has its +0x18 entry at 0x63D04114. That method calls the supplied parameter object's vtable +0x08 getter, then reads the first little-endian u16 from the returned payload. It stores that key in the PathManager object at +0x14F4, uses the same key to index the PathProcess object array at `this+0x04`, and eventually passes the key to the VEF selector at 0x63761E68.
+
+The concrete payload wrapper is RTTI-identified as `VEF::PathProcessPrms`:
+- RTTI name: `N3VEF15PathProcessPrmsE` at 0x63F5A063.
+- Typeinfo record: 0x645B490C.
+- Vtable address point: 0x645863C8.
+- Vtable +0x08: 0x63D04260, returns `[this+0x0C]` (payload pointer).
+- Vtable +0x14: 0x63D04264, stores the supplied pointer at `[this+0x0C]`.
+
+This closes the immediate selector-input question: it is not derived directly from a sensor mode key or from the VEF table index. It comes from the first u16 in a `PathProcessPrms` payload supplied to PathManager. The code that creates/populates that payload, and the meaning of its first-u16 values at the user-facing movie-setting level, are still open. Values 3/4, 7, and 11 must continue to be treated as internal VEF selector keys, not as camera menu setting numbers.
+
+The read-only validator now checks the PathProcessPrms RTTI name, vtable typeinfo pointer and getter/setter slots, both getter/setter function bodies, the PathManager vtable +0x18 pointer, and the PathManager instructions that read the payload pointer and copy the first u16 to +0x14F4. Those signatures were added against the exact uploaded av-cam.bin. No full execution of the validator script is claimed yet.
+
+### 4.5 Selector 11 has a separate eight-record allocation table
+
+Selector argument 11 (the TBB case reached after the selector subtracts two) selects table 0x645B492C, with eight records of 56 bytes, and stores the count 8 in global count slot 0x6449A782. The table SHA-256 is `57e485dec54a731a8e188d2de9913975f738aa0e5128944b88edb67931e6910b`.
+
+| Row | Lookup dimensions | Valid dimensions | Canvas dimensions | Unit type |
+|---:|---:|---:|---:|---:|
+| 0 | 1920×1080 | 1920×1080 | 1920×1080 | 0x3FE |
+| 1 | 1920×1080 | 1280×720 | 1280×720 | 0x294 |
+| 2 | 1440×1080 | 1280×720 | 1280×720 | 0x294 |
+| 3 | 1280×720 | 1280×720 | 1280×720 | 0x294 |
+| 4 | 1920×540 | 1920×1080 | 1920×1080 | 0x3FE |
+| 5 | 1920×540 | 1280×720 | 1280×720 | 0x294 |
+| 6 | 1440×540 | 1280×720 | 1280×720 | 0x294 |
+| 7 | 0×0 | 1280×720 | 1280×720 | 0x294 |
+
+This table contains a 1920×1080 allocation record of type 0x3FE and HD resize records of type 0x294. This is a new candidate allocation path to understand, not proof that 0x3FE is a movie buffer, that it supports 6K input, or that Cine422 uses it. The direct selector-11 caller at 0x63750F02 is statically identifiable, but its user-facing setting and upstream payload meaning are not yet mapped.
+
+### 4.6 VEF selector table inventory and bounded scope
+
+All 11 table regions currently identified from the VEF selector switch have been SHA-256 checked against the uploaded firmware:
+
+| Selector branch | Table VA | Record count | Notes |
+|---|---:|---:|---|
+| 2 | 0x645B4E6C | 4 | Separate small table |
+| 3 / 4 | 0x645B580C | 11 | Includes 0x295 HD and 0x294 half-height rows |
+| 5 | 0x645B4D54 | 5 | Separate table |
+| 6, r3=1; 7, r3=1/r1=2 | 0x645B4F4C | 10 | Shared table |
+| 6, r3≠1; 7, r3≠1/r1=2 | 0x645B517C | 10 | Shared table |
+| 7, r3=1/r1=1 | 0x645B53AC | 10 | Separate table |
+| 7, r3≠1/r1=1 | 0x645B5A74 | 10 | Separate table |
+| 11 | 0x645B492C | 8 | Includes type 0x3FE 1920×1080 row |
+| 8–10 fallback | 0x645B4AEC | 56 | Generic fallback table |
+
+Selectors 6 and 7 choose among tables depending on their other arguments. The listed table set is the current static inventory for this VEF selector implementation; it is not evidence that the whole camera firmware has no other high-resolution path. Likewise, the maximum 1920×1080 lookup dimensions in these tables do not replace the independent IMX284 receiver/profile analysis. The connection from the PathProcessPrms payload key to actual stock recording modes remains the highest-priority missing link.
+
+
 **Important metadata qualification:** the VEF builder writes strip_width=64 before the branch that sets yc_compress. The uncompressed 640×480 record also receives strip_width=64. Consequently, strip_width=64 is not evidence of 64-byte compressed blocks or a specific packet/tile layout. The builder also leaves the YC bit-depth byte untouched, so it still does not establish 10-bit or 12-bit output.
 
 
