@@ -22,17 +22,17 @@ The word decodes as two little-endian 16-bit dimensions: width in the low half a
 
 A separate five-record HD candidate begins at PA `0x03E8F150`, also with stride `0x28`. All five records in that block carry the `0x04380780` (1920×1080) geometry word.
 
-## Consequence for the port
+## Interpretation for the port
 
-The evidence supports these limited claims:
+The geometry difference is real, but it is not by itself evidence that the six-record candidate is wrong or that record 5 should be skipped.
 
-- The six-record block has the expected repeated stock profile signature.
-- Five records in that block describe 4K geometry and one describes HD geometry.
-- The separate five-record candidate block describes HD geometry.
+The current AlphaPrism reference implementation explicitly iterates six native 4K AVC rows and pairs each row index `r` with create-channel record index `r` using the two table strides. Its target-specific 4K create-channel base is consistently at AVC row base + `0x49A0`, the same relative offset as this ZV-E10 candidate. The reference therefore supports index-aligned six-entry pairing as the working hypothesis.
 
-It does **not** yet prove which caller consumes either block, whether record 5 in the first block is an auxiliary 1080p channel, or how the records pair with AVC rows 0–5. The sixth record's HD geometry is not enough to label it an error or to rebase the table.
+The sixth ZV-E10 record's 1920×1080 geometry still needs an explanation. It could represent a secondary/auxiliary channel associated with the sixth AVC row, but that is only a hypothesis. The exact ZV-E10 code that selects and consumes the table has not been traced yet, so the reference's pairing convention is not proof of the ZV-E10 call path.
 
-Accordingly, do not treat the six candidate records as six proven 4K create-channel counterparts, and do not write the A6400 profile values into them based only on stride/signature similarity. The exact ZV-E10 consumer/call-path mapping remains a prerequisite for a patch.
+The separate five-record HD candidate at `0x03E8F150` has `0x04380780` in all five records and is consistent with the HD row group.
+
+The practical decision is: retain all six candidate records in the analysis, investigate record 5 rather than omitting it, and do not write any profile values until the ZV-E10 consumer and input-format path are understood. The comparison is documented further in [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md).
 
 ## Reproduction
 
