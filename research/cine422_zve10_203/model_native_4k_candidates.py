@@ -20,8 +20,11 @@ ORIL_DATA_SIZE = 0x000D7A20
 FILE_PA_BASE = 0x035C6000
 ROW_PA_BASE = 0x03E8A620
 ROW_STRIDE = 0x64
-CH_PA_BASE = 0x03E8EFC0
+CH_PA_BASE = 0x03E8EFC0  # six-byte create_ch profile field at record +0x1c
+CH_TABLE_BASE_PA = CH_PA_BASE - 0x1C
+CH_HD_FIRST_INDEX = 10
 CH_STRIDE = 0x28
+CH_TABLE_COUNT = 0xA8
 ROW_COUNT = 6
 
 STOCK_PROFILE = bytes.fromhex("64 33 01 00 05 07")
@@ -90,9 +93,19 @@ def verify_native_4k_baseline(data: bytes) -> None:
             raise ValueError(f"AVC row {index} IDR/SL differs from stock")
         if data[channel : channel + 6] != STOCK_CREATE_CH:
             raise ValueError(f"create_ch record {index} signature differs from stock")
-        expected_geometry = 0x08700F00 if index < 5 else 0x04380780
-        if u32(data, channel + 0x24) != expected_geometry:
-            raise ValueError(f"create_ch record {index} geometry differs from pinned baseline")
+        full_record = pa_offset(CH_TABLE_BASE_PA) + index * CH_STRIDE
+        if u32(data, full_record + 0x18) != 0x08700F00:
+            raise ValueError(f"create_ch record {index} is not 3840x2160")
+    # The firmware consumer's full 0x28-stride table has 168 entries.
+    # The 4K signature begins at +0x1c in records 0..5; HD rows 10..14
+    # have 1920x1080 geometry at +0x18 and the stock signature at +0x1c.
+    table_off = pa_offset(CH_TABLE_BASE_PA)
+    for index in range(CH_HD_FIRST_INDEX, CH_HD_FIRST_INDEX + 5):
+        record = table_off + index * CH_STRIDE
+        if u32(data, record + 0x18) != 0x04380780:
+            raise ValueError(f"HD create_ch record {index} is not 1920x1080")
+        if data[record + 0x1C : record + 0x22] != STOCK_CREATE_CH:
+            raise ValueError(f"HD create_ch record {index} signature differs from stock")
 
 
 def allowed_offsets(mode: dict[str, object]) -> set[int]:
