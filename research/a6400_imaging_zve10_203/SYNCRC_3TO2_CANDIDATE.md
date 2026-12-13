@@ -138,6 +138,6 @@ A second exact-instruction calculation of the PC-relative literals in the update
 - Global pointer slot used to obtain the output owner: `0x643D88C8`.
 - The code then loads the output pointer from `[*0x643D88C8 + 0x4968]` (after dereferencing the slot), and passes it in `r1`.
 
-Both `0x643D85EC` and `0x643D88C8` are zero-filled in the static `av-cam.bin` at their corresponding image offsets. They are runtime/BSS state, not preinitialized pointers that can be resolved from the firmware file. The function receives the address `0x643D85EC` as its context argument; the actual field values there are unavailable in static analysis.
+The image bytes at both addresses are zero-filled. `0x643D85EC` is the BSS context-object region passed directly as `r0`; `0x643D88C8` is the BSS pointer slot dereferenced by the caller to find the output owner. Their live contents and the resulting output-object address cannot be recovered from the static firmware file.
 
 This corrects the prior `0x644D...` transcription by `0x10000`; the TBB table address and one-byte candidate are unchanged. No patch was applied.
