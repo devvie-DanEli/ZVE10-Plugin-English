@@ -37,6 +37,12 @@ That six-byte stock sequence matches the upstream Cine422 reference's `CH_STK`. 
 
 **Important boundary:** the six-record block is still a create-channel *candidate*. Its ZV-E10 callsites have not yet been traced to prove that it is the create-channel table consumed alongside AVC rows 0–5. The structural match is encouraging but is not a complete call-path proof.
 
+## 2.1 Create-channel geometry cross-check
+
+A deeper byte-level inspection of the six-record create-channel candidate at PA `0x03E8EFC0` found that its `+0x24` geometry word is not uniform: records 0–4 are `0x08700F00` (3840×2160), while record 5 is `0x04380780` (1920×1080). The separate five-record HD candidate at `0x03E8F150` has `0x04380780` in all five records.
+
+This does not identify record 5's function or establish the caller mapping. It does mean the six matching stock signatures must not be described as six proven 4K channel counterparts to AVC rows 0–5. See [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) for the exact per-record values and the limits of this inference. The read-only validator now checks this geometry sequence as well as signatures and hashes.
+
 ## 3. What the upstream Cine422 4K modes would change
 
 The reference implementation defines these six-byte parameter sets:
