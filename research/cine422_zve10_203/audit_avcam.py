@@ -791,7 +791,7 @@ def main() -> int:
                 "PathProcessPrms payload getter body")
     check_exact(blob, va_to_offset(0x63D04264), bytes.fromhex("c1 60 70 47"),
                 "PathProcessPrms payload setter body")
-    check_exact(blob, va_to_offset(0x63D0423A), bytes.fromhex("23 00 f8 80 32 4a 47 70"),
+    check_exact(blob, va_to_offset(0x63D0423A), bytes.fromhex("00 23 80 f8 4a 32 70 47"),
                 "PathProcessPrms +0x54 state reset")
     check_exact(blob, va_to_offset(0x63D04654), bytes.fromhex("5d f6 3e b3"),
                 "PathProcessPrms +0x58 adapter tail branch")
