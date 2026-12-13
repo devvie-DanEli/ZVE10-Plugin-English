@@ -774,7 +774,7 @@ def main() -> int:
         raise ValueError("VefPathCmdSetPath vtable RTTI pointer mismatch")
     if u32(blob, va_to_offset(0x64585C84)) != 0x6375E569:
         raise ValueError("VefPathCmdSetPath vtable +0x14 target mismatch")
-    vef_set_path_name = b"N3VEF17VefPathCmdSetPathE\\x00"
+    vef_set_path_name = b"N3VEF17VefPathCmdSetPathE\x00"
     if blob[va_to_offset(0x63F59D04):va_to_offset(0x63F59D04)+len(vef_set_path_name)] != vef_set_path_name:
         raise ValueError("VefPathCmdSetPath RTTI name mismatch")
     check_exact(blob, va_to_offset(0x6375E568),
@@ -795,7 +795,7 @@ def main() -> int:
         raise ValueError("PathManager vtable RTTI pointer mismatch")
     if u32(blob, va_to_offset(0x64586298)) != 0x63D04115:
         raise ValueError("PathManager vtable +0x18 target mismatch")
-    path_manager_name = b"N3VEF11PathManagerE\\x00"
+    path_manager_name = b"N3VEF11PathManagerE\x00"
     if blob[va_to_offset(0x63F5A014):va_to_offset(0x63F5A014)+len(path_manager_name)] != path_manager_name:
         raise ValueError("PathManager RTTI name mismatch")
     check_exact(blob, va_to_offset(0x63D04122),
