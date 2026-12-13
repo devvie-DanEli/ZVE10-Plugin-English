@@ -550,7 +550,7 @@ def main() -> int:
         (0x637292F2, bytes.fromhex("d3 f8 88 3b 98 47"), "SubsystemAccessor +0xb88 call"),
         (0x637292FE, bytes.fromhex("d3 f8 90 3b 98 47"), "SubsystemAccessor +0xb90 call"),
         (0x6372939A, bytes.fromhex("2d e9 f3 41 06 46 9b 68"), "SetHdTrimming PinSendMyself caller"),
-        (0x63DFE5DE, bytes.fromhex("03 68 10 b5 04 46 db 6a 98 47 23 00 f8 84 31 0e"), "SubsystemAccessor slot +0xb80 target"),
+        (0x63DFE5DE, bytes.fromhex("03 68 10 b5 04 46 db 6a 98 47 23 00 84 f8 0e 31"), "SubsystemAccessor slot +0xb80 target"),
         (0x63DFDCC4, bytes.fromhex("08 b5 03 68 5b 6a 98 47 c0 b2 08 bd"), "SubsystemAccessor slot +0xb88 target"),
         (0x63AE1AA4, bytes.fromhex("04 49 1b 22 80 b5 79 44 00 af 02 20"), "SubsystemAccessor slot +0xb90 target"),
     )
