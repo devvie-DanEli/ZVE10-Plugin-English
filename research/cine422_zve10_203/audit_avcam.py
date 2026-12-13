@@ -513,6 +513,52 @@ def main() -> int:
     print("  Mwrap scripts at 0x63E72740 and 0x63E71264: data anchors=PASS")
     print("  Native Mwrap verifier's test-selected key 0x05 uses +0x64 setting 0x2c; no UI-mode association or real frame is inferred.")
 
+
+    print("vdf_ssyc_property_accessor_owner:")
+    accessor_rtti = (
+        (0x645B3860, 0x6458F570, "SubsystemAccessorIf vtable"),
+        (0x645B3864, 0x63F56AA0, "SubsystemAccessorIf RTTI name pointer"),
+        (0x645B386C, 0x6458F438, "SubsystemAccessor concrete vtable"),
+        (0x645B3870, 0x63F56A86, "SubsystemAccessor RTTI name pointer"),
+    )
+    for va, expected, label in accessor_rtti:
+        actual = u32(blob, va_to_offset(va))
+        if actual != expected:
+            raise ValueError(f"{label} mismatch at {va:#010x}: {actual:#010x}")
+        print(f"  {label}: {va:#010x} -> {actual:#010x} PASS")
+    for va, expected_text, label in (
+        (0x63F56AA0, b"N3VDF19SubsystemAccessorIfE\\0", "SubsystemAccessorIf"),
+        (0x63F56A86, b"N3VDF17SubsystemAccessorE\\0", "SubsystemAccessor"),
+    ):
+        actual = blob[va_to_offset(va):va_to_offset(va)+len(expected_text)]
+        if actual != expected_text:
+            raise ValueError(f"{label} RTTI string mismatch: {actual!r}")
+        print(f"  {label} RTTI string: PASS")
+    accessor_slots = (
+        (0x6458FFB8, 0x63DFE5DF, "SubsystemAccessor +0xb80"),
+        (0x6458FFC0, 0x63DFDCC5, "SubsystemAccessor +0xb88"),
+        (0x6458FFC8, 0x63AE1AA5, "SubsystemAccessor +0xb90"),
+    )
+    for va, expected, label in accessor_slots:
+        actual = u32(blob, va_to_offset(va))
+        if actual != expected:
+            raise ValueError(f"{label} mismatch at {va:#010x}: {actual:#010x}")
+        print(f"  {label}: {actual:#010x} PASS")
+    accessor_calls = (
+        (0x63729258, bytes.fromhex("2d e9 f0 43 88 46 47 4c"), "key-0x11 payload builder"),
+        (0x637292E6, bytes.fromhex("d3 f8 80 3b 98 47"), "SubsystemAccessor +0xb80 call"),
+        (0x637292F2, bytes.fromhex("d3 f8 88 3b 98 47"), "SubsystemAccessor +0xb88 call"),
+        (0x637292FE, bytes.fromhex("d3 f8 90 3b 98 47"), "SubsystemAccessor +0xb90 call"),
+        (0x6372939A, bytes.fromhex("2d e9 f3 41 06 46 9b 68"), "SetHdTrimming PinSendMyself caller"),
+        (0x63DFE5DE, bytes.fromhex("03 68 10 b5 04 46 db 6a 98 47 23 00 f8 84 31 0e"), "SubsystemAccessor slot +0xb80 target"),
+        (0x63DFDCC4, bytes.fromhex("08 b5 03 68 5b 6a 98 47 c0 b2 08 bd"), "SubsystemAccessor slot +0xb88 target"),
+        (0x63AE1AA4, bytes.fromhex("04 49 1b 22 80 b5 79 44 00 af 02 20"), "SubsystemAccessor slot +0xb90 target"),
+    )
+    for va, signature, label in accessor_calls:
+        check_exact(blob, va_to_offset(va), signature, label)
+        print(f"  {label}: {va:#010x} signature=PASS")
+    print("  This maps the vtable owner/call targets only; it does not link this key-0x11 payload to out_pin0_send.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
