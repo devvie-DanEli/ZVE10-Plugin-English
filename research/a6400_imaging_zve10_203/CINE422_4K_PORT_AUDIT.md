@@ -299,3 +299,56 @@ This narrows the next investigation: recover the five profile writer bodies and 
 Related CODEC V entry points listed by the same map include `CODECV_validate_codec_type_reg_0x1c2` (file offset `0x000C6678`), `CODECV_get_scan_type_reg_0x34f` (`0x000C6A10`), `CODECV_cmd_dispatch_with_motion` (`0x006BE444`), `CODECV_prepare_encode_ctx` (`0x006BEB86`), and `CODECV_stream_launch_prep` (`0x006BEE5A`). Their roles are useful navigation labels, not yet a complete mode-to-profile mapping.
 
 No camera test is requested. No candidate patch or camera-side change is authorized by this static finding.
+
+
+## 14. Encoder-side YUV-format and bit-depth registers identified
+
+A further review of the ZV-E10-specific av-cam.bin pipeline notes exposes a more concrete encoder configuration surface than the five stream-profile dispatch labels alone. The documented CODEC V writer is FUN_000C46DC (file offset 0x000C46DC, runtime VA 0x636326DC).
+
+The retained decompilation describes this writer as unpacking a codec-parameter block and submitting these values to the CODEC V register interface:
+
+| Register | Source field | Documented meaning |
+|---|---|---|
+| 0x651 | params[0] | mode |
+| 0x652 | params[1] | profile / level |
+| 0x654 | params[2] | slice structure |
+| 0x656 | params[3] plus derived scale | timebase |
+| 0x657 | low byte of params[4] | YUV format |
+| 0x659 | params[5] | bit depth |
+| 0x65B | params[6] | QP bounds |
+| 0x65D | params[7] | intra refresh |
+| 0x65F | params[8] | loop filter |
+| 0x661 | params[10] | CABAC / CAVLC |
+
+The source note calls this an 11-register writer, but the listed implementation contains ten register submissions; the audit follows the actual ten listed writes rather than repeating the count. Runtime values for the YUV-format and bit-depth fields have not been recovered, and the comments are labels from the retained analysis, not a decoded enum specification.
+
+### 14.1 Why this matters for the first 8-bit 4:2:2 milestone
+
+This identifies two distinct encoder-side controls that must be tracked independently:
+- 0x657: the codec's YUV-format selection.
+- 0x659: the codec's bit-depth selection.
+
+It is therefore not enough to identify a 4:2:2-looking value in one field. The mode's source pixels, the YUV-format field, and the bit-depth field must agree. A codec register accepting an 8-bit/4:2:2 configuration would still not prove the ISP/YC producer supplies 8-bit 4:2:2 samples.
+
+### 14.2 Remaining source chain
+
+The available notes show that the writer receives an unpacked codec-parameter block, but do not establish:
+1. The exact address and structure layout of the source block for this call.
+2. Which caller populates the YUV-format and bit-depth entries.
+3. Whether those entries are selected from the same mode/profile descriptor as the five stream writers, or from a separate encoder mode table.
+4. The accepted numeric values for 4:2:0 versus 4:2:2 and 8-bit versus 10-bit on this target.
+5. Whether the source image buffer delivered to the encoder has matching chroma planes, stride, packing, and capacity.
+
+The OpenGate pipeline notes independently place CODECV_write_config_0x651_0x661 in the VideoEncode_Start path, but that is architectural corroboration only; it does not provide the missing runtime field values or prove a source-side 4:2:2 path.
+
+### 14.3 Next static trace
+
+Prioritize the caller of FUN_000C46DC and the parameter-block producer:
+- recover the exact unpack routine and source descriptor;
+- follow the assignments feeding params[4] and params[5];
+- correlate those values with the 4K AVC table row / create-channel request and the profile selector;
+- then trace the upstream YC allocation and plane layout into the encoder input.
+
+Do not patch 0x657, 0x659, or any profile table until the source descriptor and input buffer format are understood. No camera test is requested by this static finding, and no camera-side changes are authorized.
+
+Reference: [ZV-E10 av-cam.bin pipeline notes](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/research/zve10/research/avcam/pipeline.md), CODEC V writer FUN_000C46DC and its register submissions.
