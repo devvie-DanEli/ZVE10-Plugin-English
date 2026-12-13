@@ -848,6 +848,34 @@ def main() -> int:
     print("  Direct selector 11 call is inside PathProcessMapDownconHd (0x63750ECC).")
     print("  These are VEF path-process owners; their presence alone does not prove either is used by stock movie recording.")
 
+
+    print("vef_downcon_sd_geometry_tables:")
+    downcon_inputs = (
+        (1920,1080),(1440,1080),(1280,720),(640,480),(1920,540),
+        (1440,540),(640,240),(720,240),(720,288),(0,0),
+    )
+    downcon_tables = (
+        (0x645B53AC, 0x187, 576, "selector 7 / 720x576 / type 0x187"),
+        (0x645B55DC, 0x1B0, 576, "selector 7 / 720x576 / type 0x1B0"),
+        (0x645B5A74, 0x187, 480, "selector 7 / 720x480 / type 0x187"),
+        (0x645B4B24, 0x1B0, 480, "selector 7 / 720x480 / type 0x1B0"),
+    )
+    for table_va, unit_type, height, label in downcon_tables:
+        for index, (input_w, input_h) in enumerate(downcon_inputs):
+            off = va_to_offset(table_va + index * 56)
+            actual = (
+                struct.unpack_from("<HH", blob, off + 0x0C),
+                struct.unpack_from("<HH", blob, off + 0x14),
+                struct.unpack_from("<HH", blob, off + 0x18),
+                u32(blob, off + 0x28),
+            )
+            expected = ((input_w,input_h),(720,height),(768,height),unit_type)
+            if actual != expected:
+                raise ValueError(f"{label} record {index} mismatch: expected {expected!r}, got {actual!r}")
+        print(f"  {label}: 10 input→SD output records PASS")
+    print("  PathProcessDowncon's selector-7 tables map listed HD/SD source sizes to SD 720x480/576 valid images.")
+    print("  The 768-pixel canvas and unit types 0x187/0x1B0 are table values; no pixel packing is inferred.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
