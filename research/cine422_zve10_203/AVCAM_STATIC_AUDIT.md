@@ -197,6 +197,15 @@ The selector-7 owner method at 0x6374E3B8 takes the selected VEF record, calls t
 
 The read-only validator now checks the RTTI names, typeinfo links, vtable method pointers, method prologues and selector callsites for both classes. It also checks all 10 geometry/type rows in each of the four selector-7 tables. Individual signatures and row contents were checked against the exact uploaded binary. The full validator script has not yet been executed end-to-end.
 
+The two classes are also instantiated by the VEF process-registration routine at 0x63761068:
+- It calls the PathProcessDowncon constructor at 0x63760E3C from callsite 0x63761128, then invokes the shared registration thunk 0x63AE1BA4 at 0x63761138.
+- It calls the PathProcessMapDownconHd constructor at 0x63760F44 from callsite 0x63761180, then invokes the same registration thunk at 0x63761190.
+- The thunk at 0x63AE1BA4 swaps the first two arguments and tail-calls the common registration helper at 0x63AE6754.
+- The helper allocates a 16-byte registration node, stores the registration token at node+0x04, the process object at +0x08, and the owner/context pointer at +0x0C, then links the node into the global registration list headed at 0x64560440.
+
+This goes beyond RTTI: both process objects are actually constructed and registered by the VEF initializer. The token values supplied to the registration helper are function-pointer-like values and their semantic mapping to the PathManager's u16 ProcessPrms keys is not yet recovered. Therefore, this still does not tell us which process key corresponds to either class, or whether either is active during stock movie capture. The validator now checks both constructor callsites, the registration-thunk and helper signatures, and the node-field stores.
+
+
 
 
 ### 4.5 Selector 11 has a separate eight-record allocation table
