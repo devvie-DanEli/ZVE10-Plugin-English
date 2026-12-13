@@ -1,3 +1,5 @@
+> **Status superseded:** This was the initial stock-table inventory. The AVC resolver and create-channel helper/wrapper have since been traced in the same encoder-parameter path, and the exact-target validator has passed. For current consumer mapping, row-selection gates, and validator coverage, see [the current 4K port audit](../a6400_imaging_zve10_203/CINE422_4K_PORT_AUDIT.md) and [the validator execution receipt](../a6400_imaging_zve10_203/CINE422_VALIDATION_RUN.md). The menu-state-to-row mapping and actual 4:2:2 recording remain unverified.
+
 # Cine422 4K encoder table trace — ZV-E10 FW 2.03
 
 **Status: exact-target stock data inventory verified; Cine422 mode behavior and table consumers are not yet proven.**
