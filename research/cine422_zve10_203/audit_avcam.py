@@ -946,6 +946,46 @@ def main() -> int:
     print(f"  key 11 -> {key11_object:#010x} -> PathProcessMapDownconHd constructor 0x63760F44: PASS")
     print("  Key 15 aliases key 0. Other key-to-class identities are not inferred in this check.")
 
+
+    print("pathmanager_all_pathprocess_keys_0_to_14:")
+    pathprocess_rows = (
+        (0, 0x642572A8, 0x63760CD4, 0x6463D718, 0x64585628, 0x645B40C0, "N3VEF15PathProcessIdleE", 0x63CFC502, "38 b5 05 46 ff f7 e4 ff"),
+        (1, 0x64257E7C, 0x63760CF4, 0x6463B568, 0x645857F8, 0x645B4138, "N3VEF16PathProcessNoMemE", 0x63CFD63A, "38 b5 05 46 ff f7 d4 ff"),
+        (2, 0x64257630, 0x63760D14, 0x646394AC, 0x645855B8, 0x645B40A8, "N3VEF18PathProcessDaterecE", 0x6374E1F8, "38 b5 05 46 ff f7 c4 ff"),
+        (3, 0x64257E84, 0x63760D34, 0x6463EE50, 0x645854A0, 0x645B4088, "N3VEF19PathProcessColorbarE", 0x6374CC1C, "38 b5 05 46 ff f7 b4 ff"),
+        (4, 0x642592AC, 0x63760D54, 0x6463BF20, 0x64585830, 0x645B4144, "N3VEF16PathProcessNoRecE", 0x63751284, "f8 b5 04 46 ff f7 a4 ff 18 4d 40 26"),
+        (5, 0x64256F2C, 0x63760DC8, 0x64642018, 0x64585670, 0x645B40D4, "N3VEF14PathProcessMapE", 0x6374EAC0, "38 b5 04 46 ff f7 6a ff"),
+        (6, 0x64257A40, 0x63760E1C, 0x6463CC58, 0x64585718, 0x645B4110, "N3VEF21PathProcessMapDownconE", 0x63750380, "38 b5 05 46 ff f7 d2 ff"),
+        (7, 0x6425762C, 0x63760E3C, 0x6463AA44, 0x645855F0, 0x645B40B4, "N3VEF18PathProcessDownconE", 0x6374E324, "38 b5 05 46 ff f7 30 ff"),
+        (8, 0x64257E74, 0x63760E5C, 0x6464248C, 0x64585868, 0x645B4158, "N3VEF17PathProcessScrollE", 0x63CFE67E, "38 b5 05 46 ff f7 20 ff"),
+        (9, 0x64258914, 0x63760E7C, 0x646391BC, 0x645858A0, 0x645B4164, "N3VEF15PathProcessZoomE", 0x63753360, "70 b5 04 46 ff f7 10 ff 14 4d 4f f4"),
+        (10,0x64256590, 0x63760EE0, 0x64640764, 0x64585580, 0x645B409C, "N3VEF25PathProcessCompressScrollE", 0x6374D27C, "70 b5 04 46 ff f7 de fe 14 4d 4f f4"),
+        (11,0x642572AC, 0x63760F44, 0x64641430, 0x64585788, 0x645B4128, "N3VEF23PathProcessMapDownconHdE", 0x63750ECC, "38 b5 05 46 ff f7 3e ff"),
+        (12,0x64257628, 0x63760F84, 0x646401FC, 0x645861A0, 0x645B4868, "N3VEF22PathProcessExtVinDvCamE", 0x63D03610, "38 b5 05 46 ff f7 ec ff"),
+        (13,0x64257E80, 0x63760FA4, 0x646406A4, 0x64586210, 0x645B4880, "N3VEF23PathProcessExtVinResizeE", 0x63D03610, "38 b5 05 46 ff f7 dc ff"),
+        (14,0x64256F28, 0x63760FC4, 0x64641674, 0x64586248, 0x645B488C, "N3VEF23PathProcessExtVoutDvCamE", 0x63D03610, "38 b5 05 46 ff f7 cc ff"),
+    )
+    for key, obj, ctor, vtable_slot, vtable, typeinfo, rtti_name, setpath_fn, ctor_sig in pathprocess_rows:
+        check_exact(blob, va_to_offset(ctor), bytes.fromhex(ctor_sig), f"PathProcess key {key} constructor")
+        if u32(blob, va_to_offset(vtable_slot)) != vtable - 8:
+            raise ValueError(f"PathProcess key {key} constructor vtable slot mismatch")
+        if u32(blob, va_to_offset(vtable - 4)) != typeinfo:
+            raise ValueError(f"PathProcess key {key} RTTI/typeinfo link mismatch")
+        name_ptr = u32(blob, va_to_offset(typeinfo + 4))
+        expected_name = rtti_name.encode("ascii") + b"\x00"
+        actual_name = blob[va_to_offset(name_ptr):va_to_offset(name_ptr)+len(expected_name)]
+        if actual_name != expected_name:
+            raise ValueError(f"PathProcess key {key} RTTI name mismatch: {actual_name!r}")
+        if (u32(blob, va_to_offset(vtable + 0x0C)) & ~1) != setpath_fn:
+            raise ValueError(f"PathProcess key {key} SetPath virtual method mismatch")
+        if u32(blob, va_to_offset(0x645B4898 + key * 4)) != obj:
+            raise ValueError(f"PathManager key {key} object-address mismatch")
+        print(f"  key {key:02d} -> {rtti_name} @ {obj:#010x}; SetPath virtual={setpath_fn:#010x}: PASS")
+    if u32(blob, va_to_offset(0x645B4898 + 15 * 4)) != 0x642572A8:
+        raise ValueError("PathManager key 15 is no longer an alias of key 0")
+    print("  key 15 -> key 0 (PathProcessIdle) alias: PASS")
+    print("  Keys 12-14 share SetPath virtual stub 0x63D03610; this only identifies that vtable slot, not their other behaviors.")
+
     print("LIMITS:")
     print("  SSYC runtime state words/paired flags are not identified by this static audit.")
     print("  Encoder row support does not prove a full-sensor 6K readout at 59.94p.")
