@@ -1186,7 +1186,7 @@ def main() -> int:
     if u32(blob, va_to_offset(0x645863C4)) != 0x645B490C:
         raise ValueError("PathProcessPrms RTTI/typeinfo link mismatch")
     prms_name_ptr = u32(blob, va_to_offset(0x645B490C + 4))
-    prms_name = b"N3VEF15PathProcessPrmsE\\x00"
+    prms_name = b"N3VEF15PathProcessPrmsE\x00"
     if blob[va_to_offset(prms_name_ptr):va_to_offset(prms_name_ptr)+len(prms_name)] != prms_name:
         raise ValueError("PathProcessPrms RTTI name mismatch")
     if u32(blob, va_to_offset(0x645863D0)) != 0x63D04261:
