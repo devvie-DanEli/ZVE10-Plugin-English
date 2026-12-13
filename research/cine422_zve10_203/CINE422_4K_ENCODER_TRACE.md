@@ -83,3 +83,15 @@ This means the 6K limitation should not be used to dismiss the 4K 4:2:2 modes. T
 These checks independently passed against the re-materialized `av-cam.bin` in the analysis environment. The full audit script has not yet been run end-to-end. The checks verify target bytes and table layout; they do not emulate firmware or establish successful recording.
 
 Reference implementation: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
+
+## 2.2 Exact-target GOP baseline matches the reference arrays
+
+The six target AVC rows' stock M/N words are exactly:
+
+`0x000F0003, 0x000C0003, 0x000F0003, 0x000C0003, 0x000C0003, 0x000C0003`.
+
+Their stock IDR/SL words are exactly:
+
+`0x0800001E, 0x08000018, 0x0800001E, 0x08000018, 0x08000018, 0x08000018`.
+
+All twelve values were independently compared with the arrays used by the AlphaPrism reference and matched row-for-row in the pinned ZV-E10 2.03 firmware. The read-only validator now checks both arrays. See [NATIVE_4K_CANDIDATE_PROFILE_MAP.md](NATIVE_4K_CANDIDATE_PROFILE_MAP.md) for the mode-specific reference values and scope.
