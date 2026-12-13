@@ -189,3 +189,15 @@ The validator now checks RTTI/vtable/method/callsite anchors for both classes an
 The VEF initializer at 0x63761068 constructs `PathProcessDowncon` and `PathProcessMapDownconHd`, then passes both objects through the common registration helper (thunk 0x63AE1BA4 → helper 0x63AE6754). The helper stores a registration token, process-object pointer and owner/context pointer in a linked-list node. This confirms both classes are registered parts of the VEF path subsystem, rather than only RTTI/vtable remnants.
 
 The registration token values and their mapping to the u16 `PathProcessPrms` key are still unresolved. Therefore, we still cannot say which path key selects either class, whether either one runs for stock movie recording, or whether selector 11's 0x3FE allocation is movie-related. The read-only validator now checks both constructor callsites, registration calls and helper structure. It remains unexecuted end-to-end.
+
+
+## PathManager key table now maps keys 7 and 11 to their registered classes
+
+The PathManager +0x08 method installs a static 16-entry object table at 0x645B4898 into `PathManager+0x04`. The SetPath method indexes it using the first u16 in `PathProcessPrms`.
+
+The table and VEF initializer establish:
+- Key 7 → object 0x6425762C → `PathProcessDowncon` constructor 0x63760E3C.
+- Key 11 → object 0x642572AC → `PathProcessMapDownconHd` constructor 0x63760F44.
+- Key 15 aliases key 0 / object 0x642572A8.
+
+This directly connects the PathProcessPrms key to the previously identified classes. It still does not identify which key stock movie recording sends, since the producer of the PathProcessPrms payload and its mapping to camera menu recording modes are unresolved. The validator now verifies the entire 16-entry lookup table hash, both object-address loads, constructor calls and registration callsites. The full script remains unexecuted end-to-end. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
