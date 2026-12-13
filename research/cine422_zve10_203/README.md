@@ -141,3 +141,12 @@ The inline `out_pin0_send` block in `VDF::SystemCmdSysv::Execute` is now disting
 ## VEF YC attachment allocation provenance
 
 The producer-side trace now follows the VEF table-record `+0x28` field into both ImageSizeInfo.unit_type and the native RDV DMM allocator (queue 0x0061003C, command 12). The exercised 1920×1080 and 1280×720 records use unit type 0x295, yc_compress=1 and strip_width=64; the exercised 640×480 record uses 0x295 with compression 0. The metadata builder does not assign the YC bit-depth byte, so these findings do not prove high-bit-depth pixels. Eight VEF/allocator code signatures were added to the read-only validator and checked against the uploaded firmware. The selected source-table record for each stock movie mode remains to be mapped. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md).
+
+
+## VEF mode-table selection follow-up
+
+The internal VEF selector values 3 and 4 both resolve to the same 11-record table at 0x645B580C (56-byte stride). Its largest lookup dimensions are 1920×1080; the remaining entries include HD crop variants, 1280×720, 640×480, and 0x294 half-height records. This is a bounded result for this selector table only, not a statement about all VEF tables or all sensor modes.
+
+The VEF::PathManager virtual method at 0x63D04114 passes a dynamic selector read from object+0x14F4 to the selector function. The live writer of that field, and its relationship to camera menu/movie modes, remain unresolved. Static direct selector calls found so far pass 7 and 11; no direct static call with 3 or 4 was identified. Therefore the 3/4 table cannot yet be attributed to the stock 1080p59.94 movie path.
+
+The 11 table records and all selector code/table anchors are now checked by the local read-only validator, including the exact 616-byte table SHA-256. The VEF builder sets strip_width=64 before its compression branch, so even the uncompressed VGA record has that value; it does not establish compressed block size. The builder leaves the YC bit-depth byte untouched. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md) for the full record map and limits.
