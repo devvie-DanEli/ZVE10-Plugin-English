@@ -182,3 +182,10 @@ The VEF selector calls are now tied to concrete RTTI/vtable owners:
 - Internal selector 11 is emitted by `VEF::PathProcessMapDownconHd` at method 0x63750ECC. Its eight-record table maps to 1920×1080/type 0x3FE or 1280×720/type 0x294 outputs. This is a separate HD mapping path, but its runtime purpose and whether stock movie recording invokes it are still unresolved.
 
 The validator now checks RTTI/vtable/method/callsite anchors for both classes and all 10 geometry/type rows in the four selector-7 tables. The full script still has not been executed end-to-end. See [AVCAM_STATIC_AUDIT.md](AVCAM_STATIC_AUDIT.md) for record details and evidence limits.
+
+
+## PathProcess objects are constructed and registered
+
+The VEF initializer at 0x63761068 constructs `PathProcessDowncon` and `PathProcessMapDownconHd`, then passes both objects through the common registration helper (thunk 0x63AE1BA4 → helper 0x63AE6754). The helper stores a registration token, process-object pointer and owner/context pointer in a linked-list node. This confirms both classes are registered parts of the VEF path subsystem, rather than only RTTI/vtable remnants.
+
+The registration token values and their mapping to the u16 `PathProcessPrms` key are still unresolved. Therefore, we still cannot say which path key selects either class, whether either one runs for stock movie recording, or whether selector 11's 0x3FE allocation is movie-related. The read-only validator now checks both constructor callsites, registration calls and helper structure. It remains unexecuted end-to-end.
