@@ -328,3 +328,36 @@ The static handoff remains open. The next useful static work is to identify the 
 No camera-side test is required yet. Before asking for one, the capture must be prepared to read only (no memory writes, settings changes, firmware/SD writes, or candidate patch application). The eventual snapshot must compare stock 4K24 and 4K25 separately, capture the live aspect selector and the output object's geometry, and capture the downstream resize object/RC0/RC1 state. The candidate TBB byte must remain untouched.
 
 **Current decision:** the temporary descriptor path is ruled out as the missing pointer bridge. The OpenGate one-byte candidate remains a static candidate and is not safe to deploy.
+
+
+## 15. Shared RC_Updt dispatcher lead checked: event-error logging, not resize consumption
+
+The three-way dispatch in `RC_Updt` at `0x63952B48` initially looked like a possible link between `SyncRCCalc` output and the RC resize sequence controller. A closer trace shows the common helper `0x6396E830` is an event-driver error-reporting path, not the resize calculator or register writer.
+
+### 15.1 Exact call arguments
+
+For updateType 2, `RC_Updt` loads the BSS-backed output pointer from the global object at `+0x4968) and calls `SyncRCCalc` at `0x6394DCAC`.
+
+The other branches also load the same field and pass that pointer into thin wrappers such as `0x6394FB88` / `0x6394FBC0`. Those wrappers rearrange their arguments and tail-call `0x6396E830`. In `0x6396E830`, the pointer is preserved as an argument value and passed onward to the general formatter/logger `0x6396F8C4`; it is not traversed as an image descriptor.
+
+### 15.2 String evidence and no descriptor dereference
+
+The exact firmware string associated with this path is:
+
+`EvtDrvnTsk) Send Err tid:%d->%d, func:%08x, arg:%x, %x`
+
+The formatter receives scalar/pointer arguments for the event-driver diagnostic record. The `SyncRCCalc` output address therefore appears in this call chain as a formatted argument value. The logger path does not read the output object's width, height, crop rectangle, aspect selector, or `+0xD0` geometry substructure, and it does not call `RcResizeCalc::CalcRegisterRc` / `CalcRegisterSrc`.
+
+This rules out the common event-dispatch helper as the missing `SyncRCCalc` → `RcResizeCalc` adapter. The same pointer being present in both update paths is not sufficient to establish a resize-engine consumer.
+
+### 15.3 Updated handoff assessment
+
+The exact-target evidence now separates three things that must not be conflated:
+
+1. `SyncRCCalc` reads the aspect selector and calculates a geometry structure into its output object.
+2. `RcDriver` has real resize descriptor normalization and sequence-controller dispatch paths that can reach calculator-shaped virtual slots.
+3. The shared `RC_Updt` event-error helper carries the SyncRCCalc output address as a logged argument, but does not bridge that output into the RcDriver descriptor path.
+
+The actual producer/adapter that populates the pointer-based descriptor consumed by `RcResizeCalc` remains unidentified. The class vtable identity for the manager nodes returned by `0x63DC4BE6` also remains unproven.
+
+**Next static target:** enumerate constructors/initializers and manager registration paths for the sequence-controller objects used by `ResizeCalcSeqCt`, then trace the descriptor producer that populates the pointer at `[this+0xD0]`. If no static edge is present because the owner/descriptor is BSS- or runtime-populated, the next required evidence is a bounded read-only camera snapshot. No camera test is required yet; no code or firmware change is approved.
