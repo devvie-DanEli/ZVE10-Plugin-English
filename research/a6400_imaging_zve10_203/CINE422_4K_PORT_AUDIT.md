@@ -1,6 +1,6 @@
 # Cine422 — ZV-E10 2.03 4K path audit
 
-**Status: exact-target AVC and create-channel consumers are now located, with index-aligned 4K records verified. Recording-mode selection and parameter acceptance remain open. No patch is approved by this note.**
+**Status: exact-target 4K and ordinary-HD AVC/create-channel table groups are extracted and structurally validated. Runtime recording-mode selection, source-pixel format, and parameter acceptance remain open. No patch is approved by this note.**
 
 ## 1. Target image and stock rows
 
@@ -288,11 +288,13 @@ The ZV-E10 pipeline map also identifies a profile dispatcher separate from the e
 
 - `CODECV_stream_type_dispatch`: file offset `0x006B5FA6`, runtime VA `0x63C7BFA6`.
 - It obtains a stream node from the context, checks whether the stream is active, reads a profile selector, and dispatches values 0–4 to five profile-specific writers.
-- Profile 0 → `CODECV_write_stream0_reg_0x12b`, file offset `0x000BEA28`, runtime VA `0x63680A28`, input node offset `+0x11`.
-- Profile 1 → `CODECV_write_stream1_reg_0x12b`, file offset `0x000BE820`, runtime VA `0x6367E820`, input node offset `+0x5F`.
-- Profile 2 → `CODECV_write_stream2_reg_0x12b`, file offset `0x000BE618`, runtime VA `0x6367C618`, input node offset `+0x7D`.
-- Profile 3 → `CODECV_write_stream3_reg_0x12b`, file offset `0x000BE410`, runtime VA `0x6367A410`, input node offset `+0x9E`.
-- Profile 4 → `CODECV_write_stream4_reg_0x12b`, file offset `0x000BE208`, runtime VA `0x63678208`, input node offset `+0xD4`.
+- Profile 0 → `CODECV_write_stream0_reg_0x12b`, file offset `0x000BEA28`, runtime VA `0x63684A28`, input node offset `+0x11`.
+- Profile 1 → `CODECV_write_stream1_reg_0x12b`, file offset `0x000BE820`, runtime VA `0x63684820`, input node offset `+0x5F`.
+- Profile 2 → `CODECV_write_stream2_reg_0x12b`, file offset `0x000BE618`, runtime VA `0x63684618`, input node offset `+0x7D`.
+- Profile 3 → `CODECV_write_stream3_reg_0x12b`, file offset `0x000BE410`, runtime VA `0x63684410`, input node offset `+0x9E`.
+- Profile 4 → `CODECV_write_stream4_reg_0x12b`, file offset `0x000BE208`, runtime VA `0x63684208`, input node offset `+0xD4`.
+
+The exact-image disassembly now clarifies the control-flow shape. The entry at file offset `0x006B5FA6` is a short trampoline to the full dispatcher at `0x006BBB58`. That body reads a selector, bounds it to 0–4, uses a Thumb table branch, and calls the five writer entry points above. Each writer submits command `0x12B` through the common ISP register-write routine after obtaining its profile-specific helper result. The numeric payloads and the selector's mapping to a named Sony recording mode are still undecoded.
 
 This narrows the next investigation: recover the five profile writer bodies and the helper that supplies the profile selector, then compare their register payloads and source descriptors with the 4K AVC mode path. The current pipeline note only provides the dispatch skeleton; it does **not** map profile 0–4 to a named Sony recording mode, codec, bit depth, or chroma format. Do not label any profile as 4:2:2 without decoding its payload and proving the encoder input layout.
 
@@ -448,3 +450,84 @@ This gives the ZV-E10 static extraction a stronger search recipe:
 The A6400 lookup behavior is a donor-side test result only. ZV-E10 resolver field offsets already identified in Sections 6–8 provide a starting point, but the target's request producer and mode enums must still be traced independently. No ZV-E10 frame-rate enum or row index is inferred from the A6400.
 
 Reference: [A6400 Bitrate Boost README](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/bitrate_boost/README.md) and [Sony lookup / record-start Unicorn tests](https://github.com/AlphaPrism-dev/prism-research/blob/main/tests/test_bitrate_boost_mod.py).
+
+
+## 18. Exact ZV-E10 2.03 ordinary 1080p AVC and create-channel rows recovered
+
+The original updater upload was unpacked offline and its embedded `av-cam.bin` was verified against the already-pinned target identity:
+
+- `av-cam.bin` size: 17,289,388 bytes.
+- SHA-256: `bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa` (exact match).
+- The five HD rows and their channel records below were extracted from that exact image, not transferred from A6400 addresses or bytes.
+
+### 18.1 AVC HD candidate rows
+
+The candidate ordinary 1920×1080 progressive group is AVC table indices 10–14. Its exact PA row starts (stride `0x64`) are:
+
+| AVC index | PA row start | +0x0C key | +0x14 key | Stock six-byte profile |
+|---:|---:|---:|---:|---|
+| 10 | `0x03E8AA08` | `0` | `13` | `64 2A 01 00 05 07` |
+| 11 | `0x03E8AA6C` | `1` | `13` | `64 2A 01 00 05 07` |
+| 12 | `0x03E8AAD0` | `2` | `13` | `64 29 01 00 05 07` |
+| 13 | `0x03E8AB34` | `3` | `13` | `64 29 01 00 05 07` |
+| 14 | `0x03E8AB98` | `5` | `13` | `64 29 01 00 05 07` |
+
+For all five records, the static fields are type `4`, raster 1920×1080, row `+0x08 = 0xFFFFFFFF`, and row `+0x10 = 0`. Rows 10–11 use the stock High profile level byte `0x2A`; rows 12–14 use `0x29`. The frame/mode keys are preserved exactly as stored; this audit does not assume their numeric values mean a particular FPS on the ZV-E10 without tracing the request producer.
+
+SHA-256 pins:
+- Full five-row AVC span (500 bytes): `a3124aa152775c141e7920394c556f63151c7e2feb577682d3ce417711989ed1`.
+- Concatenated five six-byte profile fields (30 bytes): `23b7a6a4ff0d36ed507a5475cc1f28a9b8dce1ff8cde2ef8ed1cc682d14c22a7`.
+
+### 18.2 Matching create-channel rows
+
+The exact corresponding create-channel records are also indices 10–14, beginning at PA `0x03E8F134` (stride `0x28`). Each has stock format bytes at `+0x1C`:
+
+```
+00 01 01 03 05 07
+```
+
+For every one of the five indices, all seven audited identity fields match between the AVC and create-channel records:
+
+- create `+0x00` ↔ AVC `+0x00` (type);
+- create `+0x04` ↔ AVC `+0x08`;
+- create `+0x08` ↔ AVC `+0x0C` (frame/mode key);
+- create `+0x10` ↔ AVC `+0x14`;
+- create `+0x14` ↔ AVC `+0x18`;
+- create `+0x18` ↔ AVC `+0x04` (width);
+- create `+0x1A` ↔ AVC `+0x06` (height).
+
+SHA-256 pins:
+- Full five-record create-channel span (200 bytes): `bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be`.
+- Concatenated five six-byte create-channel format fields (30 bytes): `97bf25d4be8a77f7d48537484faf23d88833927e4e2d0305373c38ad4808fafc`.
+
+These are target-side static facts. They close the earlier blocker that the ZV-E10 HD rows and their same-index channel counterparts were unknown. They do **not** yet prove which of these records is selected by each user-facing recording mode, nor that a profile edit will be accepted by the actual pixel-input path.
+
+## 19. Exact 2.03 user-space recorder library exposes color-format and bit-depth controls
+
+The same updater contains the ZV-E10 2.03 root filesystem. Read-only extraction of `/lib/libObj.so` from partition `nflasha15` produced:
+
+- Root partition size: 249,105,408 bytes; SHA-256 `91d97073a43a17122dc81bb5796353a0a69ba1bb594d089e0415c79a1ca92022`.
+- `/lib/libObj.so` size: 21,305,528 bytes; SHA-256 `cfdc59b94fa56116e9d99154ca03a2c1aaf6039dd272679b78b0b76e21c722ac`.
+- ELF identity: 32-bit little-endian ARM EABI5 shared object.
+
+The library contains a `MOVREC SetRecFormat` diagnostic command interface with explicit arguments:
+
+- `-CO ColorFormat(420/422/INVALID)` (string at ELF VA/file offset `0x0107CE44`);
+- `-VI VideoBitDepth(8bit/10bit/INVALID)` (string at `0x0107CE83`).
+
+It also contains these related internal labels:
+
+- `MOVIE_COLOR_FORMAT_YCbCr420` at `0x01075C61`;
+- `MOVIE_COLOR_FORMAT_YCbCr422` at `0x01075C7D`;
+- `VIDEO_BIT_DEPTH_8BIT` at `0x01075CB4`;
+- `VIDEO_BIT_DEPTH_10BIT` at `0x01075CC9`.
+
+Recorder diagnostics name the parameters `PARAMID_REC_FORMAT_MOVIE_COLOR_FORMAT` (log string at `0x0107B325)) and `PARAMID_REC_FORMAT_VIDEO_BIT_DEPTH` (at `0x0107B3DE`), including separate null/error diagnostics for XAVC S and other recording formats.
+
+**Interpretation boundary:** this is exact-target evidence that the 2.03 user-space recorder has color-format and bit-depth configuration concepts and exposes a diagnostic/test command that names 4:2:2 and 8/10-bit options. It is not yet proof that the ordinary camera menu exposes those choices, that the command is available in the normal runtime, that either selector reaches the RTOS YC producer, or that the encoder receives 4:2:2/10-bit samples. No command was executed on a camera and no setting was changed.
+
+### 19.1 Next static bridge
+
+Use this exact-hash-qualified `libObj.so` to trace `SetRecFormat` and the two `PARAMID_REC_FORMAT_*` parameters into the MPR/IPC message path. Then compare the values sent to the RTOS movie recorder with the existing exact-image readers for `open_param +0x50/+0x54/+0x58`, the IMOLA chroma/bit-depth consumers, and the CODEC V registers `0x657` and `0x659`. The immediate 8-bit 4:2:2 milestone remains first; do not infer support from the option strings alone.
+
+No camera test or camera-side write is requested by this static finding.
