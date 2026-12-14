@@ -18,6 +18,10 @@ EXPECTED = {
     "avc4k": "59030ef69feb6b3f51d23b70eb396c39538c8812ae0c8dd558d15bcb63cb5234",
     "ch4k": "139897bd6b8ac31348d55bbe453e676d80764ca897e0933023ef9373189c2ac1",
     "chfull": "46e943ea674f87c60eb944615ddb8b8c13f83dc2ae55ffe4c7cac61ba28b814d",
+    "hdavc": "a3124aa152775c141e7920394c556f63151c7e2feb577682d3ce417711989ed1",
+    "hdch": "bee610ebc9c56658e7c46da08e5b31b0c8c9563444a41b9c5142d737aac894be",
+    "hdprofiles": "23b7a6a4ff0d36ed507a5475cc1f28a9b8dce1ff8cde2ef8ed1cc682d14c22a7",
+    "hdchannels": "97bf25d4be8a77f7d48537484faf23d88833927e4e2d0305373c38ad4808fafc",
     "resolver": "23733948c4e0d89bab70f82c30e927ae9101c1089db80680e8fb8b39f8156efe",
     "helper": "12c8dd49b28954ba0b3626d45c6192f516181e3ccd7708064de03e7861a296f2",
     "wrapper": "a30e207a78cd93de77074ad7172793f5f7f442ce4a0a471f8d496fe9ae8defbd",
@@ -68,6 +72,33 @@ def audit(path: Path) -> None:
         need(data[a+0x25:a+0x2B] == stock_profile, f"AVC row {i}: stock profile differs")
         need(data[c:c+6] == channel_signature, f"channel row {i}: stock signature differs")
 
+    # Exact-target ordinary 1080p XAVC S quality-13 rows (59.94/50/29.97/25/23.98p).
+    hd_rows = (10, 11, 12, 13, 14)
+    hd_frame_keys = (0, 1, 2, 3, 5)
+    hdavc = b"".join(data[avc+i*AVC_STRIDE:avc+(i+1)*AVC_STRIDE] for i in hd_rows)
+    hdch = b"".join(data[ch+i*CH_STRIDE:ch+(i+1)*CH_STRIDE] for i in hd_rows)
+    hdprofiles = b"".join(data[avc+i*AVC_STRIDE+0x25:avc+i*AVC_STRIDE+0x2B] for i in hd_rows)
+    hdchannels = b"".join(data[ch+i*CH_STRIDE+0x1C:ch+i*CH_STRIDE+0x22] for i in hd_rows)
+    need(sha(hdavc) == EXPECTED["hdavc"], "HD AVC rows 10-14 hash mismatch")
+    need(sha(hdch) == EXPECTED["hdch"], "HD create-channel rows 10-14 hash mismatch")
+    need(sha(hdprofiles) == EXPECTED["hdprofiles"], "HD AVC profile fields hash mismatch")
+    need(sha(hdchannels) == EXPECTED["hdchannels"], "HD create-channel format fields hash mismatch")
+    hd_channel_signature = bytes.fromhex("00 01 01 03 05 07")
+    for i, frame_key in zip(hd_rows, hd_frame_keys):
+        a, c = avc+i*AVC_STRIDE, ch+i*CH_STRIDE
+        need(struct.unpack_from("<I", data, a)[0] == 4, f"HD AVC row {i}: wrong type")
+        need((u16(data,a+4),u16(data,a+6)) == (1920,1080), f"HD AVC row {i}: wrong raster")
+        need(struct.unpack_from("<I",data,a+0x08)[0] == 0xFFFFFFFF, f"HD AVC row {i}: wrong match key")
+        need(struct.unpack_from("<I",data,a+0x0C)[0] == frame_key, f"HD AVC row {i}: wrong frame key")
+        need(struct.unpack_from("<I",data,a+0x10)[0] == 0, f"HD AVC row {i}: wrong scan/mode key")
+        need(struct.unpack_from("<I",data,a+0x14)[0] == 13, f"HD AVC row {i}: wrong quality key")
+        expected_profile = bytes.fromhex("64 2A 01 00 05 07") if i in (10,11) else bytes.fromhex("64 29 01 00 05 07")
+        need(data[a+0x25:a+0x2B] == expected_profile, f"HD AVC row {i}: stock level/profile differs")
+        need(data[c+0x1C:c+0x22] == hd_channel_signature, f"HD channel row {i}: stock format differs")
+        for co, ao, size in ALIGN:
+            need(data[c+co:c+co+size] == data[a+ao:a+ao+size],
+                 f"HD cross-table row {i} mismatch: CH+{co:#x} vs AVC+{ao:#x}")
+
     # First 93 entries align across the two table families, field for field.
     for i in range(93):
         a, c = avc + i*AVC_STRIDE, ch + i*CH_STRIDE
@@ -83,9 +114,11 @@ def audit(path: Path) -> None:
     print("PASS: exact ZV-E10 2.03 av-cam.bin identity")
     print(f"PASS: AVC rows 0-5 are 3840x2160/type 4; sentinel at row {AVC_SENTINEL}")
     print("PASS: create-channel table has 168 records; first six are the 4K format prefix")
+    print("PASS: exact ordinary 1080p AVC rows 10-14 (1920x1080, quality 13) and matching create-channel records")
+    print("PASS: five HD row/profile/channel hashes and per-row cross-table field matches")
     print("PASS: first 93 indices align across AVC and create-channel table fields")
     print("PASS: exact-target AVC resolver, channel helper, and wrapper code windows")
-    print("LIMIT: menu-state-to-row mapping and actual 4:2:2 recording remain unverified.")
+    print("LIMIT: runtime menu-state-to-row selection and actual 4:2:2 recording remain unverified.")
     print("LIMIT: read-only offline audit; no camera or firmware data was modified.")
 
 def main() -> int:
