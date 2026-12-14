@@ -572,3 +572,44 @@ The following SHA-256 values pin the exact code/data windows in the target `libO
 All addresses refer to the first-load ELF VA/file-offset region except the command descriptor; its file offset is shown explicitly because it resides in the second load segment.
 
 No monitor command was executed. No camera test, firmware write, setting change, or RTOS interaction was performed.
+
+
+## 20. Reproducible 2.03 updater-to-av-cam extraction receipt
+
+The newly supplied official Windows updater was unpacked offline without launching it. The extraction reproduces the previously pinned RTOS image and the exact root-filesystem library used in Section 19.
+
+### 20.1 Container and firmware payload
+
+| Stage | Size | SHA-256 |
+|---|---:|---|
+| Original `Update_ZVE10V203.exe` | 376,353,248 | `386970919b758b59de849cd954efd31de00e5f9e435056ce99a7c212a4aca584` |
+| Inverted-MSCF CAB, extracted from EXE offset `0x71A24` by XOR `0xFF` | 375,877,134 | `5b73eb2e4b7c5b30efef027fad87c88aeabbf4cdffd051aaf63e5a8c3dfa4b7a` |
+| `FirmwareData_ZVE10V203.dat` from CAB | 372,454,920 | `8f1cae050e96403ee035dd0b858417916c0c8c60d6eed777afbea159c71ace64` |
+| Decrypted FDAT stream | 370,998,784 | `71ae3c60cc9f5c9c37aaf9e7c67d1c68ac981f5418793d73edd74f17c1de2509` |
+| Firmware TAR extracted from FDAT | 370,850,816 | `ee11f57d5643e53f04326c05d9affa345233ce773751e2f6e7b661ebc8f3d03b` |
+
+The CAB contains 45 files and 381,381,404 expanded bytes. The DAT FDAT chunk begins at offset `0xEC`, has size 372,454,672 bytes, and uses the CXD90045 decryption path. The decrypted FDAT header identifies model `0x01030010`, region 0, version 2.03; its header CRC validates. The firmware TAR is the FDAT firmware member, not an updater executable.
+
+### 20.2 Exact RTOS and user-space image identity
+
+The firmware TAR contains the FAT12 partition `0700_part_image/dev/nflasha3`. Its root directory contains `AV-CAM.BIN` (17,289,388 bytes). Extracted SHA-256 is:
+
+`bc6cba98c1ce5ef9c7692b9701ed855c25958d285a646ef90dc3fdf398f5c4fa`
+
+This exactly matches the pinned ZV-E10 2.03 RTOS image from the earlier audit. MD5 is `cdcae9d4fdbf66a33704a4c7564e346d`.
+
+The same TAR contains `nflasha15`, the 249,105,408-byte ext2 root partition (SHA-256 `91d97073a43a17122dc81bb5796353a0a69ba1bb594d089e0415c79a1ca92022`). Read-only extraction of `/lib/libObj.so` reproduces the Section 19 file identity: 21,305,528 bytes, SHA-256 `cfdc59b94fa56116e9d99154ca03a2c1aaf6039dd272679b78b0b76e21c722ac`.
+
+### 20.3 HD table revalidation and validator correction
+
+The exact-image table audit was independently rerun against the newly extracted `av-cam.bin`:
+
+- All five AVC rows 10–14 and create-channel rows 10–14 match their pinned 500-byte / 200-byte SHA-256 spans.
+- All seven cross-table identity fields match for each of the five rows.
+- The five AVC profile fields and five create-channel format fields match their separate 30-byte SHA-256 pins.
+- The AVC resolver, channel helper, wrapper, CODEC V dispatcher, and five writer code windows all match their pinned hashes (17/17 hash checks passed in the independent run).
+- The HD selector-key values are exactly `0, 1, 2, 3, 5`; their mapping to ZV-E10 user-visible frame rates remains unproven.
+
+The repository's read-only audit script had a variable-name defect in the HD selector assertion: it referenced undefined `frame_key` instead of the loop's `selector_key`. This was corrected in commit `efaad24be40d50d027ca6defb731789dd32bf6cc`. The correction changes only the validator, not firmware bytes or candidate patches.
+
+No updater program was launched, no camera was connected, and no firmware, RAM, settings, or SD-card data was written. These results close the binary-availability blocker; they do not close the request-producer, mode-to-row mapping, input-pixel-format, or hardware-validation gates.
