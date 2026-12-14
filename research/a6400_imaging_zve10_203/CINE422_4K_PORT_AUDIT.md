@@ -430,3 +430,21 @@ The donor README further records that the analogous ordinary HD-row upgrade was 
 No target HD address, target profile bytes, or physical success claim is introduced by this donor comparison. No camera test is requested and no camera-side changes are authorized.
 
 References: [A6400 Cine422 source](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c), [E0837 retail A6400 offline validation](https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0837-cine422-port-a6400-8257.md), and [Cine422 README / ILCE-7M3 caveats](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/README.md).
+
+
+## 17. HD donor mode-selection fingerprint
+
+The A6400 Bitrate Boost reference and its Sony-lookup Unicorn tests add a useful way to identify the ordinary 1080p rows without relying only on their table order.
+
+For the A6400 retail image, the five 1920×1080 AVC records at indices 10–14 are selected by the real Sony lookup using quality enum 13 and the five frame-rate enum values corresponding to 59.94, 50, 29.97, 25, and 23.98 fps. The lookup test calls Sony's own row resolver and verifies that each request resolves to its expected row. The reference README labels these as the HD 50M rows; it separately excludes 1080p 100/120p and S&Q rows from the bitrate changes.
+
+This gives the ZV-E10 static extraction a stronger search recipe:
+
+- Search the target AVC records for 1920×1080 dimensions (height<<16 | width = 0x04380780), but do not assume all matching records are ordinary XAVC S HD.
+- Group candidates by stream type, progressive flag, frame-rate enum, quality enum, and mode identifier.
+- Reconstruct the resolver's request object and determine which HD candidates are selected for each standard frame-rate request.
+- Then match those exact requests to create-channel rows and verify the corresponding profile writer / source format.
+
+The A6400 lookup behavior is a donor-side test result only. ZV-E10 resolver field offsets already identified in Sections 6–8 provide a starting point, but the target's request producer and mode enums must still be traced independently. No ZV-E10 frame-rate enum or row index is inferred from the A6400.
+
+Reference: [A6400 Bitrate Boost README](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/bitrate_boost/README.md) and [Sony lookup / record-start Unicorn tests](https://github.com/AlphaPrism-dev/prism-research/blob/main/tests/test_bitrate_boost_mod.py).
