@@ -654,7 +654,7 @@ The same caller also takes parameter +0x0C from context `+0x6300+0x9C`, +0x18 fr
 Several independent code paths write the context fields used above:
 
 - At VA `0x6368AE88`, a preconfiguration routine reads a byte at nested descriptor `[r1+4]+0x42`, derives a 0/1 result using a threshold comparison against `0x0F`, and stores it to context `+0x6300+0xD9`. Its wrapper is `0x63C84A78`, called from `0x63CA1764`. This proves one producer of the byte later consumed by register `0x657`; it does **not** yet prove this is the same object instance/path used by the `0x6368B914` VideoEncode_Start caller.
-- At VA `0x63A29A4C`, a descriptor-copy routine writes context `+0x6300+0xCC` from source descriptor `+0x24`. Its caller at `0x63A28E68` supplies the descriptor through a larger object/config structure. The semantic enum/value at descriptor +0x24 is not yet decoded.
+- At VA `0x63A29A4C`, a descriptor-copy routine writes the newly allocated output object's `+0xCC` from source descriptor `+0x24`. Its caller at `0x63A28E68` stores that allocated object pointer at the caller object's `+0x25C` and returns it. This is a candidate upstream descriptor object, but it is not yet proven to be the same object later read as VideoEncode context `+0x6300+0xCC`. The semantic enum/value at source descriptor +0x24 is not yet decoded.
 - Other initialization/configuration paths clear or assign context +0xCC/+0xD0 and may initialize +0xD9 to zero (including code around `0x6377D6C4`, `0x6377E30A`, and `0x6377E64C`). A separate path at `0x63CC07AA` assigns +0xCC = 4 and +0xD0 = 16. These are separate producers; their mode conditions must be traced before attributing any value to a recording profile.
 
 ### 21.4 What this does and does not establish
@@ -687,12 +687,12 @@ A further call-chain step identifies the exact source address for the descriptor
 
 At VA `0x63A28E68`, the caller passes `r4+0x1F4` as its second stack argument. In the callee `0x63A29A4C`, the corresponding argument becomes `r6`; the copy at `0x63A29B66–0x63A29B6A` reads `[r6+0x24]` and stores it to `[r5+0xCC]`. Therefore, in that branch, the word ultimately consumed by CODEC V register `0x659` originates at outer object offset `+0x218`.
 
-The caller `0x63A28E68` is reached from `0x63A27ADA`. The surrounding selector function at `0x63A27A70` compares a mode key against `0x103` and `0x203`:
+The caller `0x63A28E68` is reached from `0x63A27ADA` with `r1` pointing to the selector object's `+8` subobject. Its inline source descriptor is therefore at selector-object `+0x220` (the `+0x1F4` stack argument plus `+0x24`). The newly allocated output object is stored at selector-object `+0x25C` and returned. The surrounding selector function at `0x63A27A70` compares a mode key against `0x103` and `0x203`:
 
 - For key `0x103`, it builds/uses an object at `r5+8` and calls `0x63A28E68`, which reaches the descriptor-copy path described above.
 - For key `0x203`, it uses a separate object at `r5+0x168` and calls a different helper sequence; it does not call `0x63A28E68` in this branch.
 
-This narrows the source to the `0x103` configuration path, but the meaning of mode keys `0x103` and `0x203` is not yet decoded. In particular, this does not yet identify `0x103` as 4K, HD, or a particular frame-rate mode, and it does not establish the numeric bit-depth enum stored at object +0x218.
+This narrows the source to the `0x103` configuration path, but the meaning of mode keys `0x103` and `0x203` is not yet decoded. In particular, this does not yet identify `0x103` as 4K, HD, or a particular frame-rate mode, and it does not establish the numeric bit-depth enum stored at selector-object +0x220. Most importantly, the returned descriptor object's handoff into the VideoEncode context field +0x6300+0xCC remains unproven.
 
 Next target: trace writes to the inline descriptor field `outer_object+0x218`, identify the mode that selects key `0x103`, then correlate its value with the matching AVC/create-channel request and the CODEC V writer path.
 
