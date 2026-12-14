@@ -31,7 +31,7 @@ EXPECTED = {
     "writer1": "79ec163f60694e1efff301cf6e135715ff71844000ec04944cefca11cd9cdb54",
     "writer2": "7f7bbaee4e3edaf75796adb154b4e324d0f7dbe87b9bb3a65b61db4630b4ccbc",
     "writer3": "946b63a79df927d2ab824aab63c83ec1638038755637e3cae0b4dd1ca2afa08e",
-    "writer4": "f3de819f3598952644ab3a5da06aa0e0fd0798e1d8830866ea4afa3819fdc3a",
+    "writer4": "f3de819f3598952644ab3a5da06aa0e0fd0798e1d8830866ea4afa3819fdc3a5",
 
 }
 WINDOWS = (
