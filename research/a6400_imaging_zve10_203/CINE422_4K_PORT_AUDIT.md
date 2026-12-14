@@ -697,3 +697,26 @@ This narrows the source to the `0x103` configuration path, but the meaning of mo
 Next target: trace writes to the inline descriptor field `outer_object+0x218`, identify the mode that selects key `0x103`, then correlate its value with the matching AVC/create-channel request and the CODEC V writer path.
 
 Additional pinned window: selector/caller function at VA `0x63A27A70`, length `0xB0`, SHA-256 `cff397ba5cbb5210c8bcef877ca08d4a8fa08588d7709e02e40bc8c1c171fe14`.
+
+
+## 23. Mode-selected descriptor object handoff
+
+The `0x103` branch does not discard the descriptor object produced by `0x63A28E68`. At the end of the selector function `0x63A27A70`, the returned pointer is passed with the parent object to `0x63DBBEAA`.
+
+`0x63DBBEAA` is a simple setter:
+
+- `r0` = parent object.
+- `r1` = descriptor object returned from the selected branch.
+- `str.w r1, [r0, #0x2D8]`.
+- Return `r1`.
+
+Therefore, the current exact chain is:
+
+`parent+0x220` → descriptor-object `+0xCC` → descriptor pointer stored at `parent+0x2D8`.
+
+This is a useful handoff point for tracing how the selected mode descriptor reaches the encoder-start context. It still does not prove that the object at `parent+0x2D8` is the same object, or is copied into the same storage, as the object whose `+0x6300+0xCC` field is consumed by the CODEC V writer. The next task is to find readers of `parent+0x2D8` and follow the pointer or copied fields into the VideoEncode_Start context.
+
+Pinned windows:
+
+- Selector handoff site VA `0x63A27B5C`, length `0x0C`, SHA-256 `e9b90890a7d9c663820df86c2fe7609bd7c3c85c9efab157b2f3d77d672bd734`.
+- Pointer setter VA `0x63DBBEAA`, length `0x08`, SHA-256 `38864a4cb636587faf5f95587cc564f910947c649e66cb9f62e0f1ec7008536d`.
