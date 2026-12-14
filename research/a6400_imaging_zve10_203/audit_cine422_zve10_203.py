@@ -104,7 +104,7 @@ def audit(path: Path) -> None:
         need(struct.unpack_from("<I", data, a)[0] == 4, f"HD AVC row {i}: wrong type")
         need((u16(data,a+4),u16(data,a+6)) == (1920,1080), f"HD AVC row {i}: wrong raster")
         need(struct.unpack_from("<I",data,a+0x08)[0] == 0xFFFFFFFF, f"HD AVC row {i}: wrong match key")
-        need(struct.unpack_from("<I",data,a+0x0C)[0] == frame_key, f"HD AVC row {i}: unexpected selector key")
+        need(struct.unpack_from("<I",data,a+0x0C)[0] == selector_key, f"HD AVC row {i}: unexpected selector key")
         need(struct.unpack_from("<I",data,a+0x10)[0] == 0, f"HD AVC row {i}: wrong scan/mode key")
         need(struct.unpack_from("<I",data,a+0x14)[0] == 13, f"HD AVC row {i}: wrong quality key")
         expected_profile = bytes.fromhex("64 2A 01 00 05 07") if i in (10,11) else bytes.fromhex("64 29 01 00 05 07")
