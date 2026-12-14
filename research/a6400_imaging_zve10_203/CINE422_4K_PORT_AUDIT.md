@@ -1145,3 +1145,67 @@ Pinned windows (file offset = VA - `0x635C6000`):
 | +0x08 callback implementation | `0x636B3DAC` | `0x92` | `e9a16bd5ffb0cb74ac24013f4454d4584eefebbc05daa27542dec4b8ca754a33` |
 
 The next blocker is no longer the +0x18 vtable slot arithmetic. It is tracing the dynamic object's vptr/owner construction and the producer of the original dispatch request's selector byte (the value 5 on the setter-handler path), then mapping the request descriptor fields to actual camera operation semantics. No camera-side operation is warranted at this stage.
+
+
+## 31. Same timing-object vtable exposes the +0x08 and +0x3C state-update paths
+
+The corrected vtable from Section 30 also contains two methods that clarify how the callback object is reached and how state 7 is assigned. Raw function-pointer entries in the same `sfmc_enc::sfmc_enc_timing` table identify:
+
+- slot `+0x08` → `0x636B3DAC` (Thumb pointer `0x636B3DAD`);
+- slot `+0x18` → `0x636B3C7C` (Thumb pointer `0x636B3C7D`);
+- slot `+0x38` → `0x636B4464` (Thumb pointer `0x636B4465`);
+- slot `+0x3C` → `0x636B3B74` (Thumb pointer `0x636B3B75`);
+- slot `+0x40` → `0x636B476C` (Thumb pointer `0x636B476D`, the dispatcher).
+
+The entries at `+0x38) and `+0x3C) are not arbitrary code references: they are method pointers in the same RTTI-qualified table. Their behavior shows that the timing object has multiple event/state-update methods which converge on the helper at `0x636B3204`.
+
+### 31.1 The +0x08 callback is invoked from a specific state-update helper
+
+A direct call scan of the exact image finds the wrapper `0x63CA1B68` called from `0x636B3336` in the function beginning at `0x636B3204`. The wrapper invokes vtable slot `+0x08` on the callback object pointer loaded from parent `+0x248). Thus the descriptor/nested-object path of `0x636B3DAC` is a real callback route, but it is the +0x08 route and not the +0x18 route described in Section 30.
+
+The caller builds a temporary request/configuration buffer from the object at `[this+0x10]` using wrapper `0x63C86342`. That wrapper adds 8 and branches to `0x63C86486`. The callee checks flags at its input object's `+0x70` and `+0xB0`; when both are set, it copies `0xD0` bytes beginning at `+0x70` to the caller's buffer and returns 1. Otherwise it returns the zero flag. The local buffer is then passed to the +0x08 callback with result storage at the caller's stack `+0x180).
+
+Within `0x636B3DAC`, the callback reads a descriptor pointer from request-subobject `+0x04`, copies `0x5C` bytes from that descriptor into callback-object `+0x318`, and derives its later selector coordinates from descriptor bytes/words and request byte `+0x14`. The existing Section 29 inventory of those coordinate calculations remains valid for this +0x08 method.
+
+### 31.2 State 7 is not proven to mean callback success
+
+A closer look at function `0x636B3204` corrects the broad interpretation in Section 27. At entry it clears a local flag at `sp+0xF8), reads object byte `[this+0x3B7]`, and sets that local flag to 1 only on the branch where the byte equals 1. It later invokes the +0x08 callback. After the callback returns:
+
+- if the local flag at `sp+0xF8` is zero, it calls helper `0x636B3158` and stores state 6 at `[this+0x24C]`;
+- if the local flag is nonzero, it stores state 7 at `[this+0x24C]`.
+
+Therefore this concrete state-7 producer uses the preexisting `+0x3B7` condition, not a callback return byte. Other sibling routines may also choose state 7 based on callback status, but the value 7 must be treated as a state-machine value whose precise meaning depends on the path, not as a universal “callback succeeded” semantic.
+
+The vtable method at `+0x3C` (`0x636B3B74`) invokes `0x636B3204` only when the incoming request halfword at `+0x02` equals `0x10F` or `0x111` and the object's current state is 5. The method at vtable slot `+0x38` (`0x636B4464`) also calls `0x636B3204` from a separate branch: its state is 3 and a nested request structure has halfword `0x202`, after which two words are copied into object offsets `+0x408/+0x40C`. These are event/state-machine routes; the numeric event IDs are not mapped to camera menu options or frame rates.
+
+### 31.3 Event-code handling behind the +0x3C method
+
+The `+0x3C` method first calls wrapper `0x63C84ACA` with its owner pointer at `[this+0x0C]` and the incoming request. That wrapper calls `0x6368F15C` on owner subobject `+0x08), then reaches a no-op thunk at `0x63C84492` after calculating owner `+0x408).
+
+The routine `0x6368F15C` switches on the request halfword at `+0x02` over event IDs `0x10D..0x11C`. The two IDs that the `+0x3C` method explicitly handles have these concrete internal effects:
+
+- request code `0x10F` selects a call through the vtable of object `[owner+0x3E0]` with operation argument `0x18` and a zero second argument;
+- request code `0x111` selects the same virtual-call site with operation argument `0x1C` and a zero second argument.
+
+This shows the values `0x10F) and `0x111) are event/operation codes in this subsystem. Their application-level meanings remain unknown; neither should be translated into 24p/25p/30p/60p or a pixel-format enum based on the current evidence.
+
+### 31.4 Correction to the previous state-gate wording
+
+Section 27's observation that sibling callbacks often select state 7 after a nonzero callback result is retained as a path-specific observation. It is not a general definition of state 7. Section 31.2 provides a counterexample in which a distinct preexisting object flag controls the state assignment. The dispatcher gate `[this+0x24C] == 7` is consequently only a state precondition; its operation-level semantics remain open.
+
+Pinned windows (file offset = VA - `0x635C6000`):
+
+| Window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| Vtable slot +0x38 | `0x64576170` | `0x04` | `1cb51500a581bdd72ad77778168e3250366c7d5d3c9b2511bd252f2ab1ba7c6d` |
+| Vtable slot +0x3C | `0x64576174` | `0x04` | `b5e31e2bbdc0fb01777a6581b86096c533cb3e5420b958ad9151097aae015246` |
+| +0x08 state-update callback caller | `0x636B3204` | `0x1A6` | `37e5dfa7d30eb734fc5d797e5203c5918dfdcd7640ce675f629db92bdd0f014d` |
+| +0x3C event/state handler | `0x636B3B74` | `0xF4` | `ce8e2e7e3f1c6a7cfc3fd2705f8b79903418d49f22df60d640e7e29c7b544f89` |
+| +0x38 state handler | `0x636B4464` | `0x2C0` | `6c00b5ab40df20e395f9626c5cc6bfedcef4dcb7380732c3f39d8f48fb91094e` |
+| Request-buffer getter thunk | `0x63C86342` | `0x06` | `43ba46f9722780cd28e77ddd2d8e1225cd772af5c2352edc383d4336b4ba7407` |
+| Request-buffer copy helper | `0x63C86486` | `0x28` | `d0d607a1a555dcb183e1ea2e49cf716e6ebcade4513c1f983c1ab22e7a906002` |
+| Descriptor setup helper | `0x63C86B7C` | `0x62` | `3b36b896c23e58d9ee74f790bfc90bbb486a49505f2314c4fc58fcac3f603394` |
+| Event dispatcher | `0x6368F15C` | `0x322` | `8413ea9576635d00529afc9744838e1a5ec7ecf9776bb4a6b970b5bfa71be1f8` |
+| Event-owner wrapper | `0x63C84ACA` | `0x18` | `acede9d98a0cada2ca1c9000739352a17f3b54662a65589b08df45b13a8f5fd5` |
+
+The next target is the producer of the descriptor/configuration object behind `[this+0x10]) and its event-code source. The D9 path and CC/D0 setter still come from different object roots (`[callback-object+0x0C]` versus `[dispatcher-this+0x0C]`); no pointer-identity proof currently joins them. No patch, firmware write, or camera test is justified.
