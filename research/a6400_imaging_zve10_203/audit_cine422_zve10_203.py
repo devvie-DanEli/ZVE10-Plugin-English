@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only structural audit for Sony ZV-E10 2.03 Cine422 4K tables."""
+"""Read-only structural audit for Sony ZV-E10 2.03 Cine422 4K and HD tables."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -87,9 +87,9 @@ def audit(path: Path) -> None:
         need(data[a+0x25:a+0x2B] == stock_profile, f"AVC row {i}: stock profile differs")
         need(data[c:c+6] == channel_signature, f"channel row {i}: stock signature differs")
 
-    # Exact-target ordinary 1080p XAVC S quality-13 rows (59.94/50/29.97/25/23.98p).
+    # Exact-target ordinary 1920x1080 progressive AVC candidates with quality key 13.
     hd_rows = (10, 11, 12, 13, 14)
-    hd_frame_keys = (0, 1, 2, 3, 5)
+    hd_selector_keys = (0, 1, 2, 3, 5)
     hdavc = b"".join(data[avc+i*AVC_STRIDE:avc+(i+1)*AVC_STRIDE] for i in hd_rows)
     hdch = b"".join(data[ch+i*CH_STRIDE:ch+(i+1)*CH_STRIDE] for i in hd_rows)
     hdprofiles = b"".join(data[avc+i*AVC_STRIDE+0x25:avc+i*AVC_STRIDE+0x2B] for i in hd_rows)
@@ -99,12 +99,12 @@ def audit(path: Path) -> None:
     need(sha(hdprofiles) == EXPECTED["hdprofiles"], "HD AVC profile fields hash mismatch")
     need(sha(hdchannels) == EXPECTED["hdchannels"], "HD create-channel format fields hash mismatch")
     hd_channel_signature = bytes.fromhex("00 01 01 03 05 07")
-    for i, frame_key in zip(hd_rows, hd_frame_keys):
+    for i, selector_key in zip(hd_rows, hd_selector_keys):
         a, c = avc+i*AVC_STRIDE, ch+i*CH_STRIDE
         need(struct.unpack_from("<I", data, a)[0] == 4, f"HD AVC row {i}: wrong type")
         need((u16(data,a+4),u16(data,a+6)) == (1920,1080), f"HD AVC row {i}: wrong raster")
         need(struct.unpack_from("<I",data,a+0x08)[0] == 0xFFFFFFFF, f"HD AVC row {i}: wrong match key")
-        need(struct.unpack_from("<I",data,a+0x0C)[0] == frame_key, f"HD AVC row {i}: wrong frame key")
+        need(struct.unpack_from("<I",data,a+0x0C)[0] == frame_key, f"HD AVC row {i}: unexpected selector key")
         need(struct.unpack_from("<I",data,a+0x10)[0] == 0, f"HD AVC row {i}: wrong scan/mode key")
         need(struct.unpack_from("<I",data,a+0x14)[0] == 13, f"HD AVC row {i}: wrong quality key")
         expected_profile = bytes.fromhex("64 2A 01 00 05 07") if i in (10,11) else bytes.fromhex("64 29 01 00 05 07")
@@ -134,7 +134,7 @@ def audit(path: Path) -> None:
     print("PASS: first 93 indices align across AVC and create-channel table fields")
     print("PASS: exact-target AVC resolver, channel helper, and wrapper code windows")
     print("PASS: CODEC V stream-profile dispatcher and five profile-writer code windows")
-    print("LIMIT: runtime menu-state-to-row selection and actual 4:2:2 recording remain unverified.")
+    print("LIMIT: runtime menu-state-to-row selection, selector-key meanings, and actual 4:2:2 recording remain unverified.")
     print("LIMIT: read-only offline audit; no camera or firmware data was modified.")
 
 def main() -> int:
