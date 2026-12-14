@@ -531,3 +531,44 @@ Recorder diagnostics name the parameters `PARAMID_REC_FORMAT_MOVIE_COLOR_FORMAT`
 Use this exact-hash-qualified `libObj.so` to trace `SetRecFormat` and the two `PARAMID_REC_FORMAT_*` parameters into the MPR/IPC message path. Then compare the values sent to the RTOS movie recorder with the existing exact-image readers for `open_param +0x50/+0x54/+0x58`, the IMOLA chroma/bit-depth consumers, and the CODEC V registers `0x657` and `0x659`. The immediate 8-bit 4:2:2 milestone remains first; do not infer support from the option strings alone.
 
 No camera test or camera-side write is requested by this static finding.
+
+
+### 19.2 SetRecFormat parser and mode-specific dispatch traced
+
+The exact-hash-qualified `libObj.so` disassembly resolves the command path beyond the option strings:
+
+- Command descriptor at ELF VA `0x013C5580` (file offset `0x013BD580`), 12 bytes, contains name pointer `0x0107CF2A` (`SetRecFormat`), handler Thumb pointer `0x00975DFD`, and help pointer `0x0107CF37`.
+- The handler entry is VA/file offset `0x00975DFC`. Its usage text describes the monitor command as `MOVREC SetRecFormat` and lists record modes `MOVIE/HSMOVIE/GOLFSHOT/MVC/TWIN/SHSMOVIE/R5`.
+- The parser recognises `-CO` tokens `420`, `422`, `INVALID`, and `-VI` tokens `8bit`, `10bit`, `INVALID`.
+- The parser constructs a parameter-list entry using key `0x2006` for the `-CO` option and key `0x2007` for `-VI`.
+- After building the parameter-list objects, it selects a record-mode-specific handler object from a table and calls that object's virtual method at vtable offset `+0x14`, passing two parameter-list structures.
+
+This ties the visible color-format and bit-depth option names to concrete parameter IDs and to a per-record-mode dispatch path inside the exact 2.03 recorder library. The code path is a monitor/control command registration; this is **not evidence** that ordinary camera menus expose these options. It is also not evidence that the handler ultimately programs the RTOS YC producer or CODEC V input.
+
+The parser's internal comparison/conversion helper has not yet been decoded well enough to safely assign the numeric enum values for 420 versus 422. The textual accepted tokens and parameter IDs are established; numeric mappings remain open.
+
+### 19.3 Recorder-side property cache identified
+
+A separate recorder status/configuration routine reads the same parameter IDs and stores them in per-mode recorder state:
+
+- The lookup for key `0x2006` is at VA/file offset `0x00970B48`; the resulting value is stored through helper `0x009625B2` at per-mode object offset `+0x26C`.
+- The lookup for key `0x2007` is at VA/file offset `0x00970C08`; the resulting value is stored through helper `0x009625C4` at per-mode object offset `+0x270`.
+- Both helpers calculate the per-mode object as `base + mode_index × 0x19C`. Matching getters at `0x0095DA7A` and `0x0095DA8C` read back offsets `+0x26C` and `+0x270` respectively.
+
+This confirms that the two parameter IDs have persistent recorder-side state slots in this component. It does not close the downstream bridge: the exact setter/IPC path from the mode-specific virtual handler to the RTOS movie-recording process and then to `open_param` remains unresolved.
+
+### 19.4 Reproducibility pins for the recorder-format trace
+
+The following SHA-256 values pin the exact code/data windows in the target `libObj.so`:
+
+| ELF VA / file offset | Length | SHA-256 |
+|---|---:|---|
+| `0x00975DFC` | `0x824` | `1336528ba483fee639a20992e54446267e9b7aa7b71b340ed9272923b4b79d1b` |
+| `0x00970A40` | `0x304` | `783febaa119c96829f143291d85fe5a157a629ce3e910dbb57d4adbd222821a2` |
+| `0x009625A0` | `0x36` | `34d6b25b465216b296a75562749e3a0c35266ade6d1632c2b3f2bc4a2d779b9d` |
+| `0x0095DA68` | `0x36` | `c9c64ccfe24195cceaee7dddff4532ede6ebd0c99ce20dd0c14fd6b1f4e3cd77` |
+| `0x013BD580` | `0x0C` | `06203b26bb92d868ec809b00171b0a380c2273466cb06ac746cb3e2a690e5ab4` |
+
+All addresses refer to the first-load ELF VA/file-offset region except the command descriptor; its file offset is shown explicitly because it resides in the second load segment.
+
+No monitor command was executed. No camera test, firmware write, setting change, or RTOS interaction was performed.
