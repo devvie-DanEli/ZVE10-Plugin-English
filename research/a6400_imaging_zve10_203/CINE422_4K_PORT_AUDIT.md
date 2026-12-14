@@ -880,3 +880,30 @@ The request subobject and handler's small result structure are related through t
 The most useful next static target is now the callback object's vtable slot `+0x18` and the producer of the callback object's `+0x248) parent pointer. That should reveal who supplies the three-word result and how the request selector can become 6. In parallel, trace the handler-parent `+0x0C` owner back to its construction site; this remains the only proven input to the setter wrapper.
 
 No firmware bytes or camera state were changed. This is an exact-image static control-flow refinement only.
+
+
+## 27. State-7 gate is a shared callback-success state, not a camera mode identifier
+
+The dispatcher gate at `[object+0x24C] == 7` can be interpreted more carefully after examining neighboring routines that write this field. Multiple sibling handlers in the same `0x636B2xxx–0x636B3xxx` code region assign the value 7 after a callback reports a nonzero status byte; when the callback reports zero, they call a fallback/helper and store a different state value.
+
+Observed examples:
+
+- In the routine around `0x636B261A–0x636B2694`, the code calls virtual wrapper `0x63CA1B96` with the object at `[r4+0x248]`. It tests the returned structure's first byte. A zero result calls helper `0x63CA1848` and selects state 6; a nonzero result selects state 7. The selected value is stored at `[r4+0x24C]`.
+- In the routine around `0x636B27A0–0x636B2814`, the same pattern uses wrapper `0x63CA1BA0`; zero selects state 6 through helper `0x63CA186C`, while nonzero selects state 7.
+- In the routine around `0x636B3318–0x636B3352`, wrapper `0x63CA1B68) is called with the object at `[r4+0x248]`. The first byte of its result selects either helper `0x636B3158` plus state 6, or state 7.
+- In the routine around `0x636B3444–0x636B3476`, wrapper `0x63CA1E2C` is used; a zero first-byte result selects state 4, while a nonzero result selects state 7.
+
+These are distinct callback methods and distinct request/result structures, but they share the same object fields `+0x248` (callback/configuration object) and `+0x24C` (result/state). This strongly supports treating 7 as a generic “callback accepted / success-like” state in this subsystem, not as a recording resolution, frame rate, chroma format, or bit-depth value.
+
+Consequently, Section 26's `state == 7` precondition should be read as an operation-state gate. The remaining mode discriminator is the post-callback selector at request-subobject `+0x08), which becomes 6 for the setter handler. Its producer and meaning remain unknown.
+
+Pinned producer windows (file offset = VA - `0x635C6000`):
+
+| Callback/state producer window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| First sibling state producer | `0x636B25F0` | `0xB0` | `a6080220014fe72662fadbfd14b117e93dea7549dfcccf675c61b803f067790c` |
+| Second sibling state producer | `0x636B27A0` | `0x80` | `2f9820b16678004a197a0f9312e1a301d494c4966c5e9f7a38033d2cab7c4980` |
+| Third sibling state producer | `0x636B32F0` | `0x66` | `cca9a4a51efdae1a799b9126fd283eea16a49763c75b99521d32b9807a6fb79d` |
+| Fourth sibling state producer | `0x636B3444` | `0x30` | `370c715b114b8ee513aa9f5c05609d7fab44e6cc46fd10daa01a63ea4380f301` |
+
+This narrows the next trace: identify the dynamic vtable implementation behind callback slot `+0x18` and the producer of request selector 6. It is not sufficient to continue interpreting the state-7 value itself as a format or mode. No camera-side testing is needed for this static step.
