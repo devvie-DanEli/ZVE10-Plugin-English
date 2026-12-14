@@ -25,11 +25,26 @@ EXPECTED = {
     "resolver": "23733948c4e0d89bab70f82c30e927ae9101c1089db80680e8fb8b39f8156efe",
     "helper": "12c8dd49b28954ba0b3626d45c6192f516181e3ccd7708064de03e7861a296f2",
     "wrapper": "a30e207a78cd93de77074ad7172793f5f7f442ce4a0a471f8d496fe9ae8defbd",
+    "dispatch_entry": "c7e18507e1e9f73667d6c71524d3f8835cef6c4bb156cefa096e0a4c2e97ef2b",
+    "dispatch_body": "49c747a89eeba2973c9468115c92b2cc916d3c0d6baf67c8dae0ee9230fde0d0",
+    "writer0": "1a4c34b6b36c429e22f66ed0103c0526acfc60b6eae80e047cd1d00a3a0f6ca7",
+    "writer1": "79ec163f60694e1efff301cf6e135715ff71844000ec04944cefca11cd9cdb54",
+    "writer2": "7f7bbaee4e3edaf75796adb154b4e324d0f7dbe87b9bb3a65b61db4630b4ccbc",
+    "writer3": "946b63a79df927d2ab824aab63c83ec1638038755637e3cae0b4dd1ca2afa08e",
+    "writer4": "f3de819f3598952644ab3a5da06aa0e0fd0798e1d8830866ea4afa3819fdc3a",
+
 }
 WINDOWS = (
     (0x639FB080, 0xD0, "resolver"),
     (0x639FD6F4, 0xC8, "helper"),
     (0x639FD7CC, 0x290, "wrapper"),
+    (0x63C7BFA6, 0x8, "dispatch_entry"),
+    (0x63C81B58, 0x100, "dispatch_body"),
+    (0x63684A28, 0x54, "writer0"),
+    (0x63684820, 0x54, "writer1"),
+    (0x63684618, 0x54, "writer2"),
+    (0x63684410, 0x54, "writer3"),
+    (0x63684208, 0x54, "writer4"),
 )
 # (create-channel field offset, AVC field offset, byte width)
 ALIGN = ((0x00,0x00,4),(0x04,0x08,4),(0x08,0x0C,4),
@@ -118,6 +133,7 @@ def audit(path: Path) -> None:
     print("PASS: five HD row/profile/channel hashes and per-row cross-table field matches")
     print("PASS: first 93 indices align across AVC and create-channel table fields")
     print("PASS: exact-target AVC resolver, channel helper, and wrapper code windows")
+    print("PASS: CODEC V stream-profile dispatcher and five profile-writer code windows")
     print("LIMIT: runtime menu-state-to-row selection and actual 4:2:2 recording remain unverified.")
     print("LIMIT: read-only offline audit; no camera or firmware data was modified.")
 
