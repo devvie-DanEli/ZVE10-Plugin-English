@@ -785,3 +785,51 @@ Pinned code windows (file offset = VA - `0x635C6000`):
 | Second high-level builder / caller | `0x63692968` | `0x200` | `2815abb317554344231db3164593c44a89820bcefeee99272da6a00bf637de32` |
 
 Next target: find the descriptor/list producer that invokes the `0x63C844E4` setter, then connect that exact context instance to the input-image source fields and AVC/create-channel mode request. Until then, the codec-profile, incoming pixel format, and CODEC-V register fields must be treated as distinct layers.
+
+
+## 25. CODEC-V setter invocation path narrowed to one mode-dispatch branch
+
+A full Thumb disassembly of the exact 2.03 `av-cam.bin` found one direct call to the wrapper thunk at VA `0x63C84A26`. The call is at VA `0x63CA1B28), inside the handler beginning at `0x63CA1B16`. The wrapper adds `0x408` to its input pointer and branches to the context setter at `0x63C844E4`.
+
+### 25.1 Exact caller register/data flow
+
+At handler entry `0x63CA1B16`:
+
+- `r0` is the handler's parent/configuration object.
+- `r1` points to a small result structure. The handler loads the pointer stored at `[r1]` and saves it at parent `+0x41C`.
+- The handler then loads the object pointer from parent `+0x0C) and passes that pointer to the wrapper at `0x63C84A26`.
+- The wrapper adds `0x408`, so the context setter receives `[parent+0x0C] + 0x408), not `parent + 0x408`.
+- After the setter, the handler prepares an object at parent `+0x270` and calls helper routines before returning through `0x63CA1764`.
+
+This establishes a concrete invocation of the setter and narrows the context owner to the pointer stored at handler-parent `+0x0C). It does **not** establish that this pointer is the same outer object/context used by the already traced VideoEncode_Start writer path. In particular, do not collapse `[parent+0x0C]+0x408` and `outer+0x408` into one object without a pointer-identity proof.
+
+### 25.2 The setter is selected by a mode-dispatch table
+
+The direct caller of handler `0x63CA1B16` is VA `0x636B47EA), in dispatcher `0x636B4770). That dispatcher:
+
+- Reads a type/selector value from `[r5+0x08]`.
+- Rejects values above 6 for this dispatch.
+- Uses a TBB table to choose a handler.
+- Dispatch case 6 calls `0x63CA1B16`.
+
+The dispatcher obtains its parent/configuration object from `[r0+0x248]) before invoking a virtual method at `0x63CA1BAA), which populates the small result structure consumed by the case-6 handler. The result structure's producer and the semantic meaning of dispatch type 6 are not yet identified. The fact that this setter is reached through one of these mode-dispatch cases is useful, but it is not yet a mapping to 4K, HD, frame rate, bit depth, or chroma.
+
+### 25.3 Implications and next trace
+
+The exact setter invocation path is now known:
+
+`dispatcher 0x636B4770 (case 6)` → `handler 0x63CA1B16` → `wrapper 0x63C84A26` → `setter 0x63C844E4`.
+
+The setter's context base is `[handler-parent+0x0C]+0x408). The next decisive task is to identify the producer of the pointer at handler-parent `+0x0C` and the virtual callback at `0x63CA1BAA), then compare that context pointer with the VideoEncode_Start context passed to the CODEC-V writer. Until that identity is established, the setter's calculated `+0xCC/+0xD0` values cannot be attributed to the Cine422 row candidates.
+
+Pinned code windows (file offset = VA - `0x635C6000`):
+
+| Code window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| Setter handler | `0x63CA1B16` | `0x48` | `9a5edb3df5bc396381d2b6fd8daba97f2261242d25b5aafe5de4046fc3154757` |
+| Mode dispatcher / case-6 call site | `0x636B4794` | `0x5C` | `da1bdde48b6c1b49895ae2bcf52553462d5fb2ab25657c7c7684c97d9002197b` |
+| Virtual callback wrapper | `0x63CA1BAA` | `0x30` | `ed2f6e741d2ccb6005f10452b3e41a12343c0af8c958b7185130b831413727ed` |
+| Setter wrapper thunk | `0x63C84A26` | `0x08` | `41b1b875424eb9b92c1326d6247baa7374a18d705f4ef7102abc5d22c4d41176` |
+| CODEC-V context setter | `0x63C844E4` | `0x50` | `9a465f95d262ff4a3764c571cd82bf614c2a630155d264348048a1434d75218b` |
+
+This remains static reverse engineering of the stock 2.03 image. No camera-side test or firmware modification was performed.
