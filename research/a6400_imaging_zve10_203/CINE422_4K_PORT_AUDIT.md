@@ -613,3 +613,69 @@ The exact-image table audit was independently rerun against the newly extracted 
 The repository's read-only audit script had a variable-name defect in the HD selector assertion: it referenced undefined `frame_key` instead of the loop's `selector_key`. This was corrected in commit `efaad24be40d50d027ca6defb731789dd32bf6cc`. The correction changes only the validator, not firmware bytes or candidate patches.
 
 No updater program was launched, no camera was connected, and no firmware, RAM, settings, or SD-card data was written. These results close the binary-availability blocker; they do not close the request-producer, mode-to-row mapping, input-pixel-format, or hardware-validation gates.
+
+
+## 21. Encoder input-format dataflow: register writer to context fields
+
+With the exact 2.03 image restored, the CODEC V writer can now be followed one step upstream into the VideoEncode_Start preparation path. This is a concrete dataflow finding, but it does not yet decode the Sony enum values.
+
+### 21.1 Confirmed writer-side field mapping
+
+At VA `0x6368A6DC` (file offset `0x000C46DC`), the CODEC V writer calls `0x63C61F16`, which is simply `r0 = r1 + 8`. The returned pointer is therefore the beginning of the parameter array at input-object offset +8.
+
+The writer then submits the following values:
+
+- Register `0x651` ← parameter word +0x00.
+- Register `0x652` ← parameter word +0x04.
+- Register `0x654` ← parameter word +0x08.
+- Register `0x656` ← parameter word +0x0C, after a conversion helper.
+- Register `0x657` ← low byte of parameter word +0x10.
+- Register `0x659` ← parameter word +0x14.
+- Register `0x65B` ← parameter word +0x18.
+- Register `0x65D` ← parameter word +0x1C.
+- Register `0x65F` ← parameter word +0x20.
+- Register `0x661` ← parameter word +0x28.
+
+The writer does not submit the word at +0x24. This preserves the earlier 11-register/10-submission discrepancy: the code window has ten explicit register submissions, not eleven.
+
+### 21.2 VideoEncode_Start caller builds the parameter block
+
+At VA `0x6368B914`, the VideoEncode_Start-side helper allocates a 52-byte parameter array at `sp+0x168`, wraps/copies it into the writer object, and directly calls the writer at `0x6368A6DC` from callsite `0x6368B9AE`.
+
+The two format-relevant assignments are:
+
+- Parameter +0x10 (the byte sent to register `0x657`) is loaded from context object `+0x6300+0xD9`.
+- Parameter +0x14 (the word sent to register `0x659`) is loaded from context object `+0x6300+0xCC`.
+
+The same caller also takes parameter +0x0C from context `+0x6300+0x9C`, +0x18 from `+0x6300+0xD0`, and +0x28 from another context object at `r8+0x30`. Thus the writer's format fields are not hardcoded at the register-write site; they are copied from a larger encoder context.
+
+### 21.3 Producers found, but mode-specific source still unresolved
+
+Several independent code paths write the context fields used above:
+
+- At VA `0x6368AE88`, a preconfiguration routine reads a byte at nested descriptor `[r1+4]+0x42`, derives a 0/1 result using a threshold comparison against `0x0F`, and stores it to context `+0x6300+0xD9`. Its wrapper is `0x63C84A78`, called from `0x63CA1764`. This proves one producer of the byte later consumed by register `0x657`; it does **not** yet prove this is the same object instance/path used by the `0x6368B914` VideoEncode_Start caller.
+- At VA `0x63A29A4C`, a descriptor-copy routine writes context `+0x6300+0xCC` from source descriptor `+0x24`. Its caller at `0x63A28E68` supplies the descriptor through a larger object/config structure. The semantic enum/value at descriptor +0x24 is not yet decoded.
+- Other initialization/configuration paths clear or assign context +0xCC/+0xD0 and may initialize +0xD9 to zero (including code around `0x6377D6C4`, `0x6377E30A`, and `0x6377E64C`). A separate path at `0x63CC07AA` assigns +0xCC = 4 and +0xD0 = 16. These are separate producers; their mode conditions must be traced before attributing any value to a recording profile.
+
+### 21.4 What this does and does not establish
+
+This is the first target-side bridge from the CODEC V YUV-format and bit-depth register writes back to fields in the encoder context. It narrows the next static task to the descriptor producers and the object/path identity:
+
+1. Prove which producer initializes the exact context consumed by the `0x6368B914` VideoEncode_Start path.
+2. Trace the source descriptor feeding context +0xCC and identify the accepted bit-depth values.
+3. Trace the source descriptor feeding context +0xD9 and identify what the thresholded byte means; do not label 0/1 as 4:2:0/4:2:2 until the enum or hardware behavior is established.
+4. Link those descriptor values to the five ordinary HD AVC/create-channel candidates and their selected recording modes.
+
+Pinned code windows (file offset = VA - `0x635C6000`):
+
+| Code window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| CODEC V register writer | `0x6368A6DC` | `0x180` | `4ff1eff22050944fe19bfe7e58c7272231d407c58314bb3869cb9610cd22018b` |
+| VideoEncode_Start caller | `0x6368B914` | `0x120` | `c3ae6f7ee826e0acbad8bec2085d12f851c83b9f544d99349a7e8ce808613947` |
+| Context preconfiguration producer | `0x6368AE88` | `0x180` | `85c6c535c0692f91b2f8828464e6ab4d9afef63e1d09a932c88d49a8e63d440d` |
+| Descriptor-copy producer | `0x63A29A4C` | `0x180` | `71add34f740bbcb2b6a91ea589b5e169be61debbe03c788290e82858c30f25b3` |
+| Descriptor-copy caller | `0x63A28E68` | `0x80` | `bf71405f918aba9b33873c40119998c7fa2f3224d0f53a8513c2f851efbf08ba` |
+| Preconfiguration wrapper | `0x63C84A78` | `0x90` | `0734f0e582d565819b334dd9de8a276de84717dec8c9206ba35a378d275ee9a3` |
+| Preconfiguration wrapper caller | `0x63CA1764` | `0x2C` | `46adfbe025da52fe0fa08318f12bb4e2658fd3e6d30d187a1928e2a57731a75a` |
+
+No profile bytes have been changed and no camera test is requested. The register names are still working labels from the prior reverse-engineering notes; the actual 4:2:2/bit-depth enum semantics remain unproven.
