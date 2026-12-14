@@ -986,3 +986,83 @@ Pinned code windows (file offset = VA - `0x635C6000`):
 | Setter handler | `0x63CA1B16` | `0x42` | `9faa5fb7d2d91e3ab3ebb4172d6925d38b1292073ad836974c52cd5655a28892` |
 | CODEC-V writer caller | `0x6368B914` | `0xA8` | `22892302bf49d373fed91b31559600329113f3447ee951ac169bff451da9bd4e` |
 | CODEC-V writer | `0x6368A6DC` | `0x110` | `51c0b510ec798b16e8be6946082fe448325259390c9e4ad7812f01e52579054f` |
+
+
+## 28. Raw TBB byte order correction — setter handler is selector 5
+
+This section supersedes the selector-number statements in Sections 25 and 26 and the intermediate correction that called it selector 4. Recalculation from the exact raw bytes shows that the handler at VA `0x63CA1B16` is reached by selector **5**.
+
+The TBB instruction is at VA `0x636B47A8`. Its table begins at `0x636B47AC` (the instruction's aligned PC base) and the eight bytes are:
+
+```
+04 09 0E 13 18 1D 0E 00
+```
+
+The selector's branch destination is `table_base + 2 × table[selector]`. For the accepted selector values 0–6, the destinations and first calls are:
+
+| Selector | TBB byte | Destination | First call / path |
+|---:|---:|---:|---|
+| 0 | `0x04` | `0x636B47B4` | `0x63CA1AFA` |
+| 1 | `0x09` | `0x636B47BE` | `0x636B3158` |
+| 2 | `0x0E` | `0x636B47C8` | `0x636B3518` |
+| 3 | `0x13` | `0x636B47D2` | `0x63CA1848` |
+| 4 | `0x18` | `0x636B47DC` | `0x63CA186C` |
+| 5 | `0x1D` | `0x636B47E6` | **`0x63CA1B16`** |
+| 6 | `0x0E` | `0x636B47C8` | `0x636B3518` |
+
+Therefore selector 4 calls `0x63CA186C`, selector 6 shares selector 2's branch, and only selector 5 calls the setter handler `0x63CA1B16`. The handler's null-result guard, parent `+0x0C` owner load, wrapper `0x63C84A26`, and final setter `0x63C844E4` findings remain valid; only the selector label is corrected.
+
+Raw table location: VA `0x636B47AC`, file offset `0x000EE7AC`, 8-byte SHA-256 `d93b7645bf42f65e11c8bc8d9cd2cd20b32474862b8fd10fb3f26045df1a0560`.
+
+Corrected dispatcher window: VA `0x636B476C`, length `0xC4`, SHA-256 `515ba55bce8a19ac25f797b75f74b291d976a589c66d4c4ca4b21348f56e11da`.
+
+## 29. Virtual callback target candidate and descriptor-driven nested-object selection
+
+The callback trampoline at VA `0x63CA1BAA` loads the callback object's vtable pointer from `[object]`, reads the function pointer at vtable offset `+0x18`, and invokes it with `blx`. A matching function-pointer word exists at VA `0x64576140): its value is `0x636B3DAD`, the Thumb entry for function `0x636B3DAC`. This word is exactly at offset `+0x18` from the candidate table base `0x64576128`. The vtable-to-runtime-object pointer identity is not yet independently observed, so `0x636B3DAC` is recorded as a strong static target candidate, not as a fully proven runtime target.
+
+The candidate callback body is consistent with the trampoline's three inputs:
+
+- `r0`: callback object / `this`;
+- `r1`: request subobject (the original dispatch request plus `0x08`);
+- `r2`: caller-provided result buffer.
+
+It loads the descriptor pointer from `[r1+0x04]` (original request offset `+0x0C`) and copies `0x5C` bytes beginning at descriptor `+0x04` into the callback object at `+0x318`. It then derives three table coordinates and calls the nested-object selector at `0x63CA187E`. That helper clears a `0x7E0)-byte, 504-entry local pointer table, installs pointers to subobjects of `this`, and selects one pointer using:
+
+```
+index = 63 × r6 + 7 × r7 + r8
+```
+
+The selected pointer is stored at callback-object `+0x248`. The populated table contains pointers to multiple embedded subobjects (for example offsets `+0x14`, `+0x44`, `+0x5C`, `+0x8C`, `+0xBC`, `+0xF4`, `+0x110`, `+0x128`, `+0x140`, `+0x158`, `+0x1E8`, `+0x200`, `+0x218), while unassigned cells remain null from the initial clear.
+
+The coordinates are derived from concrete descriptor/request fields, but their camera-menu meanings are not yet known:
+
+- `r6) is normalized using descriptor offsets `+0x34`, `+0x48`, `+0x5C`, `+0x52), and in one branch `+0x4E`; special conditions also involve descriptor `+0x47/+0x42` and request-subobject `+0x14`.
+- `r7) is normalized primarily from request-subobject `+0x14` (original request `+0x1C)); several literal input values map to coordinate values 0–5, while other values use a helper result.
+- `r8) is selected from descriptor `+0x48/+0x49) and, in some cases, compared against the descriptor halfword at `+0x4E`.
+
+Do not identify these coordinates as resolution, frame rate, bit depth, or chroma until their descriptor producer is traced.
+
+### 29.1 Relation to the existing input-format producer
+
+The callback body branches on descriptor byte `+0x42`. When it is not `0x0F`, it calls `0x63CA1764` with `(this, request, result_buffer)`. That helper loads the owner pointer from callback-object `+0x0C` and calls `0x63C84A78`. The wrapper at `0x63C84A78):
+
+1. stores the request byte at `request+0x14` into owner offset `+0x67F8`;
+2. calls `0x6368E848` to prepare its configuration structure;
+3. calls `0x6368AE88` with owner context `[callback-object+0x0C] + 0x408` and the request descriptor.
+
+This is a concrete route from the callback's request descriptor to the previously identified `0x6368AE88` producer of the CODEC-V context byte at `+0x63D9). It narrows the producer path, but it still does not prove that `[callback-object+0x0C]+0x408` is the same context instance consumed by the separate VideoEncode_Start writer, nor does it assign 4:2:0/4:2:2 semantics to the thresholded byte.
+
+When descriptor byte `+0x42` equals `0x0F`, this callback takes a separate path through `0x63C94FA2`, `0x63C95074), and `0x63CA1844`; this branch should not be conflated with the `0x63CA1764 → 0x63C84A78 → 0x6368AE88` path.
+
+Pinned exact-image windows (file offset = VA - `0x635C6000`):
+
+| Window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| Candidate virtual callback body | `0x636B3DAC` | `0x92` | `e9a16bd5ffb0cb74ac24013f4454d4584eefebbc05daa27542dec4b8ca754a33` |
+| Nested-object selector | `0x63CA187E` | `0x232` | `e68eef3c0205142e7ffd706423a5d2ebbe226a5c6fdc868f8871cc59bbb06493` |
+| Callback-to-preconfiguration helper | `0x63CA1764` | `0x2A` | `20525e33ffb501a947f951c35ec3a804e7a015fa823d13afdb1c0840b860bf68` |
+| Preconfiguration wrapper | `0x63C84A78` | `0x52` | `4297bcf3b1d29b6242a85777cdd0e2c2d99a45973b1f873207ef614b3ae81163` |
+| Candidate vtable slot word | `0x64576140` | `0x04` | `5c9616516307f9341ccb10016a18daae27a192affb19d3761ff68e456cd525b4` |
+| Callback trampoline | `0x63CA1BAA` | `0x30` | `ed2f6e741d2ccb6005f10452b3e41a12343c0af8c958b7185130b831413727ed` |
+
+The next target is to prove the runtime vptr/object identity and trace the producer that creates the request descriptor and its selector byte. The existing setter context `+0xCC/+0xD0` and the callback producer `+0xD9` must remain separate until the pointer relationship is established. No camera testing or firmware modification is justified by this static progress alone.
