@@ -1066,3 +1066,82 @@ Pinned exact-image windows (file offset = VA - `0x635C6000`):
 | Callback trampoline | `0x63CA1BAA` | `0x30` | `ed2f6e741d2ccb6005f10452b3e41a12343c0af8c958b7185130b831413727ed` |
 
 The next target is to prove the runtime vptr/object identity and trace the producer that creates the request descriptor and its selector byte. The existing setter context `+0xCC/+0xD0` and the callback producer `+0xD9` must remain separate until the pointer relationship is established. No camera testing or firmware modification is justified by this static progress alone.
+
+
+## 30. Correction: the +0x18 virtual callback target is 0x636B3C7C, not 0x636B3DAC
+
+This section supersedes the vtable-target interpretation in Section 29. The prior analysis used the address of a function-pointer word as though it were the vtable address point. Under the Itanium C++ ABI layout, the vtable address point follows the two-word preamble (offset-to-top and RTTI pointer). Reconstructing that preamble and the full table gives the correct slot mapping.
+
+### 30.1 RTTI and vtable address point
+
+At VA `0x64576130`, the vtable preamble contains:
+
+- offset-to-top = zero;
+- RTTI pointer = `0x645ADEE0`.
+
+The RTTI object identifies the class name through the string at VA `0x63F39899):
+
+```
+N8sfmc_enc15sfmc_enc_timingE
+```
+
+That is the mangled name for `sfmc_enc::sfmc_enc_timing`. The Itanium ABI vtable address point is therefore VA `0x64576138`, immediately after the two preamble words.
+
+The function-pointer entries from that address point are:
+
+| Vtable byte offset | Stored Thumb pointer | Function entry |
+|---:|---:|---:|
+| `+0x00` | `0x6364F429` | `0x6364F428` |
+| `+0x04` | `0x63C61879` | `0x63C61878` |
+| `+0x08` | `0x636B3DAD` | `0x636B3DAC` |
+| `+0x0C` | `0x636B2299` | `0x636B2298` |
+| `+0x10` | `0x636B2239` | `0x636B2238` |
+| `+0x14` | `0x636B4275` | `0x636B4274` |
+| `+0x18` | `0x636B3C7D` | **`0x636B3C7C`** |
+| `+0x40` | `0x636B476D` | `0x636B476C` |
+
+The +0x40 entry points to the dispatcher whose body contains the callback invocation at `0x63CA1BAA`. This is strong class-table corroboration for the vtable reconstruction. The vtable window at `0x64576138`, length `0x44`, has SHA-256 `bb1162af31eb38cc6e7d7d0c50efcb327eef791fd58bd97f3535dea4475fe03a`.
+
+### 30.2 What the dispatcher trampoline actually calls
+
+The wrapper at `0x63CA1BAA` loads the vptr from its callback-object argument, loads the function pointer at vtable offset `+0x18`, and invokes that function through `blx`. For an object using the `sfmc_enc::sfmc_enc_timing` vtable above, that target is `0x636B3C7C`.
+
+The earlier Section 29 claim that this +0x18 call reached `0x636B3DAC` is withdrawn. `0x636B3DAC` is the +0x08 method in this same vtable, not the +0x18 method. The method at +0x08 is independently invoked by wrapper `0x63CA1B68`; its descriptor processing, nested-object selection through `0x63CA187E`, and route through `0x63CA1764 → 0x63C84A78 → 0x6368AE88` remain valid findings for that separate +0x08 callback path only. They must not be attributed to the direct +0x18 call at `0x63CA1BAA`.
+
+One pointer-identity boundary remains: the dispatcher object's vtable entry for the dispatcher method is identified, while the exact vptr value of the nested callback object loaded from `[dispatcher-this+0x248]` has not been observed at runtime. Thus `0x636B3C7C` is the target for the matching `sfmc_enc::sfmc_enc_timing` vtable, and is the static callback target indicated by the class's own table; the nested object's runtime vptr should still be marked as not directly observed.
+
+### 30.3 Actual +0x18 callback behavior
+
+The function at VA `0x636B3C7C` (length `0x118`) receives:
+
+- `r0`: callback object (`this`);
+- `r1`: request subobject;
+- `r2`: caller-provided result buffer.
+
+Its observed control flow is materially different from the +0x08 method:
+
+1. It reads callback-object state at `+0x24C). States 8 and 9 take a dedicated branch.
+2. Outside that branch, it checks callback-object byte `+0x36A`. When this equals 1 and the state is 7, it calls helper `0x636B3A10` with arguments `(this, 1, 0)`.
+3. Otherwise it reads callback-object byte `+0x35A`. A value other than `0x0F` enters a validation branch that checks a byte in the request descriptor (request-subobject `+0x07)) against 1 and chooses helper/error paths accordingly.
+4. When `+0x35A == 0x0F`, it invokes helper `0x63C86358` using the object at `this+0x10`, then branches based on that helper's result.
+
+For state 8 or 9, the callback first calls wrapper `0x63C848CA` with `([this+0x0C], request, result)`, then tail-calls `0x63C88CC4` with `([this+0x08], request, result)`.
+
+The first wrapper adds 8 to its first pointer, calls `0x63C84B16` (a `bx lr` no-op), adds `0x408), and branches to `0x63C84492` (also a `bx lr` no-op). On the observed instructions this is not an active format-field setter.
+
+The second wrapper proceeds through global-owner lookup and helpers `0x63C88B44`, `0x63C8D848`, `0x63C8B6DC`, and `0x6369A908`. The result is converted to a boolean-like return. Its precise semantic meaning is not yet established. In particular, this +0x18 method does not directly establish the earlier `+0xD9) input-format byte or the `+0xCC/+0xD0` CODEC-V context values.
+
+Pinned windows (file offset = VA - `0x635C6000`):
+
+| Window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| RTTI class-name string | `0x63F39899` | `0x1D` | `8e69e6d5534576501a14794174bddeb443bc6f4f1fe2639cadcff38b24a55fa4` |
+| Vtable preamble offset-to-top | `0x64576130` | `0x04` | `df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119` |
+| Vtable RTTI pointer | `0x64576134` | `0x04` | `2081543cb85c5b2c025dc300de0318e26882fe1976ade1d3142f93463d1e090a` |
+| Vtable address point | `0x64576138` | `0x44` | `bb1162af31eb38cc6e7d7d0c50efcb327eef791fd58bd97f3535dea4475fe03a` |
+| +0x18 callback slot word | `0x64576150` | `0x04` | `3aeb94f7499d9cd3a6da2d5fae305196cac0ebe1349033ccd907250bc38505a0` |
+| +0x40 dispatcher slot word | `0x64576178` | `0x04` | `dc5add8232346dedda57b7d02d7065526bc4be6892043663e35922c6e4dee062` |
+| +0x18 callback implementation | `0x636B3C7C` | `0x118` | `b1af3d62b2a9fef8044e57c7499d12221bec99ace87c905daea983d8751bf56b` |
+| +0x08 callback implementation | `0x636B3DAC` | `0x92` | `e9a16bd5ffb0cb74ac24013f4454d4584eefebbc05daa27542dec4b8ca754a33` |
+
+The next blocker is no longer the +0x18 vtable slot arithmetic. It is tracing the dynamic object's vptr/owner construction and the producer of the original dispatch request's selector byte (the value 5 on the setter-handler path), then mapping the request descriptor fields to actual camera operation semantics. No camera-side operation is warranted at this stage.
