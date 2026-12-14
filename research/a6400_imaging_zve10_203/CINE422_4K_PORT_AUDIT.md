@@ -1209,3 +1209,41 @@ Pinned windows (file offset = VA - `0x635C6000`):
 | Event-owner wrapper | `0x63C84ACA` | `0x18` | `acede9d98a0cada2ca1c9000739352a17f3b54662a65589b08df45b13a8f5fd5` |
 
 The next target is the producer of the descriptor/configuration object behind `[this+0x10]) and its event-code source. The D9 path and CC/D0 setter still come from different object roots (`[callback-object+0x0C]` versus `[dispatcher-this+0x0C]`); no pointer-identity proof currently joins them. No patch, firmware write, or camera test is justified.
+
+
+## 28. Adjacent ILCE-7C 2.03 Cine422 port: useful same-version comparison, not a ZV-E10 port
+
+A review of AlphaPrism's ILCE-7C 2.03 Cine422 receipt and shared source adds a useful adjacent-body reference. It is the same firmware release family and SoC family, but it is a different camera target with a different `av-cam.bin`, so its addresses and runtime behavior cannot be transplanted into the ZV-E10.
+
+### 28.1 What the ILCE-7C receipt actually establishes
+
+The ILCE-7C 2.03 package is reported as an 8,156-byte mod with SHA-256 `6e17c0c28fb7c7472fc67b3232905ee9e6df51e95c4dd5e9a71292be5d4d5bc3`. Its exact target addresses include:
+
+- AVC row base PA `0x03EA59A8`.
+- 4K create-channel base PA `0x03EAA348`.
+- HD create-channel base PA `0x03EAA4D8).
+- SSYC sites `0x043E3AF4`, `0x043E3B3C`, `0x043E3B60`.
+- APL0 bypass `0x0393C3AA`.
+- IMOLA `input_image_chroma` instruction `0x03691ACE`.
+- InputBufferWidth ×2 site `0x03A11488).
+
+The shared Cine422 source has a dedicated `TARGET_ILCE7C_203` branch. Its 1080p site group is a nine-site set: three SSYC memory/compression pairs, an APL0 bypass, the IMOLA chroma instruction, and an InputBufferWidth ×2 patch sequence. These are distinct addresses and stock bytes from both the A6400 and the ZV-E10 target. The source's mode label for this route is the same generic “6K->1080p 10b” label used in its A6400-oriented mode UI; that label is not evidence that the ZV-E10 has the same active sensor route.
+
+### 28.2 Qualification and limits
+
+The E0841 receipt explicitly grades the ILCE-7C Cine422 work as offline verification (Unicorn and QEMU integration). It explicitly says physical ILCE-7C testing remains unverified. The test suite replays the 7C mod against the exact 7C 2.03 image hash `0c77df5708ce672306a431ec26f4bce41765598b487402fe32eb887f3169c3b9`, including mode transitions and bit-exact OFF restoration. This is stronger than a source-only port, but it is still not camera-recording evidence.
+
+For the ZV-E10, this comparison is useful in three limited ways:
+
+1. It confirms that another CXD90045 body on firmware 2.03 has a Cine422 port with separately mapped AVC, create-channel, SSYC, APL0, IMOLA and input-buffer sites.
+2. It gives a concrete example of the additional 1080p path work beyond editing AVC profile rows; the 7C implementation has several independent YC/SSYC and encoder-side dependencies.
+3. It reinforces that same firmware version and shared SoC do not imply same physical addresses, stock instruction bytes, selected rows, or safe patch behavior.
+
+It does **not** close any ZV-E10 gate. No 7C address or patch byte is approved for the ZV-E10, no 7C physical hardware result was reported, and no 7C value should be substituted for the exact 2.03 ZV-E10 values pinned in this audit.
+
+References:
+- [E0841 — ILCE-7C 2.03 Cine422 offline port receipt](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/docs/evidence/0841-a7c-203-cine422-silent-wifisync-and-qemu-e2e.md)
+- [Shared Cine422 source and target-specific branches](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/mods/cine422/cine422.c)
+- [Shared Cine422 target tests](https://github.com/AlphaPrism-dev/prism-research/blob/475d1fb3384a9ee57b8efc64e042c1422a447ead/tests/test_cine422_mod.py)
+
+This cross-body comparison is documentation/reference research only. It does not change the ZV-E10 firmware image or candidate patch set.
