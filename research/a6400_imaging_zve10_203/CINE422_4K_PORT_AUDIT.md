@@ -907,3 +907,82 @@ Pinned producer windows (file offset = VA - `0x635C6000`):
 | Fourth sibling state producer | `0x636B3444` | `0x30` | `370c715b114b8ee513aa9f5c05609d7fab44e6cc46fd10daa01a63ea4380f301` |
 
 This narrows the next trace: identify the dynamic vtable implementation behind callback slot `+0x18` and the producer of request selector 6. It is not sufficient to continue interpreting the state-7 value itself as a format or mode. No camera-side testing is needed for this static step.
+
+
+## 28. Timing-list member and CODEC-V context identity linked
+
+A second pass over the exact 2.03 class vtable resolves the earlier uncertainty about the two `+0x270` addresses. The method at `0x636B3DAC` was previously described as if its `this` pointer were the nested callback object at dispatcher-parent `+0x248`. That was an incorrect object attribution. The method is an entry in the `sfmc_enc_timing` vtable, whose RTTI name is `N8sfmc_enc15sfmc_enc_timingE`; the same vtable also contains the type-6 dispatcher and lifecycle methods used below.
+
+### 28.1 The vector is a member of the sfmc_enc_timing object
+
+The vtable address point is `0x64576138` (type-info at `0x64576134`). Relevant slots are:
+
+| Vtable offset | Target | Observed role |
+|---:|---:|---|
+| `+0x08` | `0x636B3DAC` | Builds/appends timing entries |
+| `+0x28` | `0x636B43F4` | Initializes the vector at `this+0x270` |
+| `+0x38` | `0x636B4464` | Lifecycle/encode-start path |
+| `+0x40` | `0x636B476C` | Dispatcher containing type-6 case |
+
+The initializer at `0x636B43F4` receives the class object in r0, forms `this+0x270`, and passes that address to vector initializer `0x63C6188A`.
+
+The builder at `0x636B3DAC` also receives the class object in r0. It uses `this+0x270` as the destination vector. When the descriptor pointer from input-record `+0x04` has byte `+0x42 == 0x0F`, it creates a 36-byte record and appends it through `0x63C95074`. The stored record contains the original input-record words at offsets `+0x00` through `+0x1C), followed by the additional argument at entry `+0x20). In particular, the descriptor pointer is preserved at entry `+0x04`.
+
+The type-6 dispatcher at `0x636B476C` receives the same class-object layout and iterates `this+0x270`. Its handler `0x63CA1B16` uses the vector iterator helpers and passes each entry to `0x63CA1764`; that path calls `0x63C84A78`, which invokes `0x6368AE88` with the entry pointer. The latter follows entry `+0x04` to the descriptor and sets context byte `+0x63D9` to 1 exactly when descriptor byte `+0x42` equals `0x0F`.
+
+Consequently, for records appended by this builder, the later `+0x63D9` write is deterministically 1: the builder filters on the same descriptor-byte equality before insertion. This still does not reveal the semantic name of descriptor byte `+0x42` or CODEC-V register `0x657`. The nested callback object at parent `+0x248` remains a different object and is not the vector.
+
+### 28.2 Setter and VideoEncode_Start use the same owner field
+
+The important pointer identity is now supported by two methods in the same `sfmc_enc_timing` class:
+
+1. The lifecycle method at `0x636B4464` calls helper `0x636B22F8` with the original `this` pointer. That helper loads `[this+0x0C]` and passes it to VideoEncode_Start wrapper `0x63C848A0`. The wrapper adds `0x408` and branches to `0x6368B914`, whose writer setup later calls CODEC-V writer `0x6368A6DC`.
+2. The type-6 dispatcher at `0x636B476C` calls handler `0x63CA1B16` with the same class-object `this`. The handler loads the same `[this+0x0C]` field and passes it to setter wrapper `0x63C84A26`. That wrapper also adds `0x408` before entering setter `0x63C844E4`.
+
+For a given `sfmc_enc_timing` instance, both paths therefore address the same context base: `[this+0x0C] + 0x408`. This resolves the previous concern that the setter's context might be unrelated to the VideoEncode_Start context.
+
+The writer's existing dataflow then gives the following connection:
+
+| Shared context field | VideoEncode writer parameter | CODEC-V register |
+|---|---:|---:|
+| `+0xD9` (byte) | params[4] | `0x657` (low byte) |
+| `+0xCC` (word) | params[5] | `0x659` |
+| `+0xD0` (word) | params[6] | `0x65B` |
+
+The type-6 setter computes `+0xCC` from its descriptor input and `+0xD0` from its descriptor/list aggregation; the per-entry path sets `+0xD9` as described above. Thus the setter/list path is now connected to actual CODEC-V writes, not merely a nearby configuration structure.
+
+### 28.3 What this establishes, and what remains unknown
+
+Established statically on the exact stock ZV-E10 2.03 image:
+
+- the timing-entry vector is at `sfmc_enc_timing.this+0x270`;
+- the type-6 handler iterates that member vector;
+- the descriptor pointer is retained at entry `+0x04`;
+- the per-entry descriptor equality controls the byte written at context `+0x63D9`;
+- the setter and VideoEncode_Start use the same `[this+0x0C]+0x408` context for a given `sfmc_enc_timing` object;
+- the affected context fields feed CODEC-V registers `0x657`, `0x659`, and `0x65B`.
+
+Still unresolved:
+
+- semantic meaning and units of descriptor byte `+0x42), descriptor word fields feeding `+0x63CC` and the list values feeding `+0x63D0`;
+- how these values map to the encoder-open fields `input_image_bit_depth`, `input_image_compress`, and `input_image_chroma`;
+- actual source pixel packing/chroma layout and whether the source is 8-bit or 10-bit;
+- which user-visible recording modes select the request selector value 6 and this timing-list path;
+- physical camera success.
+
+This closes a major static pointer/dataflow gap, but it does not yet justify a Cine422 patch. No camera, firmware, SD card, RAM, or runtime state was modified.
+
+Pinned code windows (file offset = VA - `0x635C6000`):
+
+| Code/data window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| `sfmc_enc_timing` vtable | `0x64576134` | `0x4C` | `bd8e5e86d544a41aa07b279df925902f29ba18a02a7319265cbe5824004e281b` |
+| Timing vector builder | `0x636B3DAC` | `0x4C8` | `de2570535dd240e656dc0d15e66edd5956dbe0e23227c8178541c7bcb482afe0` |
+| Timing vector initializer | `0x636B43F4` | `0x70` | `fbb64b2b5cb6f2c050e7b321678e46a9351fc01e7eb0c15a53097144feb36fed` |
+| Lifecycle/encode-start method | `0x636B4464` | `0x2C0` | `6c00b5ab40df20e395f9626c5cc6bfedcef4dcb7380732c3f39d8f48fb91094e` |
+| Type-6 dispatcher | `0x636B476C` | `0xC4` | `515ba55bce8a19ac25f797b75f74b291d976a589c66d4c4ca4b21348f56e11da` |
+| VideoEncode_Start wrapper | `0x63C848A0` | `0x2A` | `185949e6f0dabc39029237b9f204ce990c07da201ff82f29c60ffe9f5219eaee` |
+| Setter wrapper | `0x63C84A26` | `0x08` | `41b1b875424eb9b92c1326d6247baa7374a18d705f4ef7102abc5d22c4d41176` |
+| Setter handler | `0x63CA1B16` | `0x42` | `9faa5fb7d2d91e3ab3ebb4172d6925d38b1292073ad836974c52cd5655a28892` |
+| CODEC-V writer caller | `0x6368B914` | `0xA8` | `22892302bf49d373fed91b31559600329113f3447ee951ac169bff451da9bd4e` |
+| CODEC-V writer | `0x6368A6DC` | `0x110` | `51c0b510ec798b16e8be6946082fe448325259390c9e4ad7812f01e52579054f` |
