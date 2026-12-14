@@ -699,24 +699,26 @@ Next target: trace writes to the inline descriptor field `outer_object+0x218`, i
 Additional pinned window: selector/caller function at VA `0x63A27A70`, length `0xB0`, SHA-256 `cff397ba5cbb5210c8bcef877ca08d4a8fa08588d7709e02e40bc8c1c171fe14`.
 
 
-## 23. Mode-selected descriptor object handoff
+## 23. Correction: +0x2D8 is a scalar result field, not the descriptor pointer
 
-The `0x103` branch does not discard the descriptor object produced by `0x63A28E68`. At the end of the selector function `0x63A27A70`, the returned pointer is passed with the parent object to `0x63DBBEAA`.
+A closer check of the caller's register flow corrects the interpretation in the previous section draft. The helper `0x63DBBEAA` does store `r1` into parent `+0x2D8`, but in the `0x103` path `r1` is the status/result returned by `0x63A28E68`, not the allocated descriptor pointer.
 
-`0x63DBBEAA` is a simple setter:
+The allocated descriptor object is stored separately at parent `+0x25C` by `0x63A29A4C` through its output-pointer argument. The caller `0x63A28E68` returns the operation status. The selector then stores that status in parent `+0x2D8`.
 
-- `r0` = parent object.
-- `r1` = descriptor object returned from the selected branch.
-- `str.w r1, [r0, #0x2D8]`.
-- Return `r1`.
+Two nearby getter/serialization helpers confirm the distinction: at VAs `0x63A27836` and `0x63A2794C`, code loads parent `+0x2D8` and writes its low byte to an output structure at `+0x10`. This is consistent with a scalar result/selector field, not a heap pointer.
 
-Therefore, the current exact chain is:
+The valid handoff found so far is therefore:
 
-`parent+0x220` → descriptor-object `+0xCC` → descriptor pointer stored at `parent+0x2D8`.
+- Descriptor source: selector-object `+0x220`.
+- Allocated descriptor object's `+0xCC): copied from source descriptor `+0x24`.
+- Descriptor pointer destination: selector-object `+0x25C`.
+- Selector/status result destination: selector-object `+0x2D8`.
 
-This is a useful handoff point for tracing how the selected mode descriptor reaches the encoder-start context. It still does not prove that the object at `parent+0x2D8` is the same object, or is copied into the same storage, as the object whose `+0x6300+0xCC` field is consumed by the CODEC V writer. The next task is to find readers of `parent+0x2D8` and follow the pointer or copied fields into the VideoEncode_Start context.
+The connection from the descriptor pointer at `+0x25C` to the VideoEncode context field `+0x6300+0xCC` remains unproven. The previous claim that `+0x2D8` was the pointer handoff is withdrawn.
 
 Pinned windows:
 
-- Selector handoff site VA `0x63A27B5C`, length `0x0C`, SHA-256 `e9b90890a7d9c663820df86c2fe7609bd7c3c85c9efab157b2f3d77d672bd734`.
-- Pointer setter VA `0x63DBBEAA`, length `0x08`, SHA-256 `38864a4cb636587faf5f95587cc564f910947c649e66cb9f62e0f1ec7008536d`.
+- Selector result store site VA `0x63A27B5C`, length `0x0C`, SHA-256 `e9b90890a7d9c663820df86c2fe7609bd7c3c85c9efab157b2f3d77d672bd734`.
+- Scalar result setter VA `0x63DBBEAA`, length `0x08`, SHA-256 `38864a4cb636587faf5f95587cc564f910947c649e66cb9f62e0f1ec7008536d`.
+- Getter at VA `0x63A27836` and getter at VA `0x63A2794C` both read `+0x2D8` as a scalar byte source.
+
