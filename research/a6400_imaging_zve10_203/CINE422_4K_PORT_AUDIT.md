@@ -679,3 +679,21 @@ Pinned code windows (file offset = VA - `0x635C6000`):
 | Preconfiguration wrapper caller | `0x63CA1764` | `0x2C` | `46adfbe025da52fe0fa08318f12bb4e2658fd3e6d30d187a1928e2a57731a75a` |
 
 No profile bytes have been changed and no camera test is requested. The register names are still working labels from the prior reverse-engineering notes; the actual 4:2:2/bit-depth enum semantics remain unproven.
+
+
+## 22. Bit-depth descriptor source narrowed to the 0x103 mode branch
+
+A further call-chain step identifies the exact source address for the descriptor word copied into encoder-context +0xCC.
+
+At VA `0x63A28E68`, the caller passes `r4+0x1F4` as its second stack argument. In the callee `0x63A29A4C`, the corresponding argument becomes `r6`; the copy at `0x63A29B66–0x63A29B6A` reads `[r6+0x24]` and stores it to `[r5+0xCC]`. Therefore, in that branch, the word ultimately consumed by CODEC V register `0x659` originates at outer object offset `+0x218`.
+
+The caller `0x63A28E68` is reached from `0x63A27ADA`. The surrounding selector function at `0x63A27A70` compares a mode key against `0x103` and `0x203`:
+
+- For key `0x103`, it builds/uses an object at `r5+8` and calls `0x63A28E68`, which reaches the descriptor-copy path described above.
+- For key `0x203`, it uses a separate object at `r5+0x168` and calls a different helper sequence; it does not call `0x63A28E68` in this branch.
+
+This narrows the source to the `0x103` configuration path, but the meaning of mode keys `0x103` and `0x203` is not yet decoded. In particular, this does not yet identify `0x103` as 4K, HD, or a particular frame-rate mode, and it does not establish the numeric bit-depth enum stored at object +0x218.
+
+Next target: trace writes to the inline descriptor field `outer_object+0x218`, identify the mode that selects key `0x103`, then correlate its value with the matching AVC/create-channel request and the CODEC V writer path.
+
+Additional pinned window: selector/caller function at VA `0x63A27A70`, length `0xB0`, SHA-256 `cff397ba5cbb5210c8bcef877ca08d4a8fa08588d7709e02e40bc8c1c171fe14`.
