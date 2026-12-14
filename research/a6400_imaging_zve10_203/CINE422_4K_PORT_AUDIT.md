@@ -722,3 +722,66 @@ Pinned windows:
 - Scalar result setter VA `0x63DBBEAA`, length `0x08`, SHA-256 `38864a4cb636587faf5f95587cc564f910947c649e66cb9f62e0f1ec7008536d`.
 - Getter at VA `0x63A27836` and getter at VA `0x63A2794C` both read `+0x2D8` as a scalar byte source.
 
+
+
+## 24. Encoder-open field copy path and separate CODEC-V context setter
+
+This pass identifies two additional producer paths, but they remain separate. Neither path currently proves that a selected Cine422 AVC profile changes the actual incoming image format.
+
+### 24.1 Encoder-open structure copy
+
+The routine at VA `0x63689124` copies fields from a source structure (`r1`) into an encoder-open parameter structure (`r3`). The relevant exact mappings are:
+
+| Source offset | Destination offset | Copy width |
+|---|---:|---|
+| `+0x30` | `+0x50` | 32-bit |
+| `+0x34` | `+0x54` | 16-bit |
+| `+0x36` | `+0x56` | 16-bit |
+| `+0x38` | `+0x58` | 16-bit |
+| `+0x3A` | `+0x5A` | 16-bit |
+| `+0x3C` | `+0x5C` | 16-bit |
+| `+0x3E` | `+0x5E` | 8-bit |
+| `+0x3F` | `+0x5F` | 8-bit |
+| `+0x40`–`+0x54` | `+0x60`–`+0x74` | 32-bit fields |
+| `+0x58` | `+0x78` | 8-bit |
+
+The target firmware contains CODEC V / TSKVIDENC diagnostic labels `input_image_bit_depth`, `input_image_compress`, and `input_image_chroma`, previously associated with open-parameter offsets `+0x50`, `+0x54`, and `+0x58`. The copy routine confirms the source-to-destination transfer, while also showing that the `+0x54` and `+0x58` destinations are written as halfwords in this routine. Do not silently treat all three as byte fields based only on the diagnostic labels.
+
+The caller at VA `0x63C86B0C` passes a source pointer at input-argument `+0x6C` into this copy routine and writes the result into a larger buffer at `buffer+0x8C`. Two high-level callers were found:
+
+- VA `0x63692562`, inside the builder beginning at `0x63692368`. Its source object is the local stack block at `sp+0x28`.
+- VA `0x63692B52`, inside the builder beginning at `0x63692968`. Its source object is the local stack block at `sp+0x24`.
+
+Both builder paths explicitly zero their respective `0x318`-byte source blocks with the ARM fill routine at `0x63AE8AD0` before passing them into `0x63C86B0C`. Therefore, for these two traced call paths, source fields `+0x30`, `+0x34`, and `+0x38` are zero when copied to open-parameter destinations `+0x50`, `+0x54`, and `+0x58`. This is evidence about those two call paths only; it does not prove that every encoder-open path uses zero values or that these fields are the final source-pixel-format controls.
+
+### 24.2 Separate CODEC-V context setter
+
+A separate routine at VA `0x63C844E4` writes fields in the context consumed by the CODEC V writer. Its wrapper thunk at `0x63C84A26` adds `0x408` to the outer object before branching to the setter.
+
+With context base `outer+0x408`, the setter writes:
+
+- Context `+0x6300+0xCC`: zero by default; when input descriptor `[r1+0x04]` equals `2`, stores `[r1+0x18] + 1`.
+- Context `+0x6300+0xD0`: iterates `count=[r1+0x784]` entries at `0x18)-byte strides. For each entry whose type field at `+0x04` is not `3`, it adds the word at the next-stride address `entry+0x18`. It then stores the sum minus `0x17700` (decimal 96,000).
+
+These are the actual calculations that feed the context fields later consumed by the CODEC V writer's registers `0x659` and `0x65B`. Their semantic units and enum meanings are still unknown. The descriptor/list input has not yet been tied to the 2.03 AVC/create-channel row selection, and the setter's invocation on the exact same context instance used by the traced VideoEncode_Start path is not yet proven.
+
+This setter is also distinct from the `+0x63D9` producer in `0x6368AE88`, which thresholds a nested descriptor byte at `+0x42) and stores a boolean. That boolean is consumed by writer register `0x657`; its 4:2:2 interpretation remains unverified.
+
+### 24.3 Result and remaining boundary
+
+The target binary now exposes a concrete encoder-open copy path and a concrete CODEC-V context setter, but they do not yet join into one proven source-format pipeline. The two open-parameter builder paths traced here pass zeroed source-format fields. The context setter derives its own values from a descriptor and counted list, but the descriptor's producer, meaning, and relationship to the encoder-open fields remain unresolved.
+
+No 4:2:2 or 10-bit input enum has been established. No profile/table values should be changed on the basis of these findings.
+
+Pinned code windows (file offset = VA - `0x635C6000`):
+
+| Code window | VA | Length | SHA-256 |
+|---|---:|---:|---|
+| CODEC-V context setter | `0x63C844E4` | `0x50` | `9a465f95d262ff4a3764c571cd82bf614c2a630155d264348048a1434d75218b` |
+| Setter wrapper thunk | `0x63C84A26` | `0x08` | `41b1b875424eb9b92c1326d6247baa7374a18d705f4ef7102abc5d22c4d41176` |
+| Encoder-open copy routine | `0x63689124` | `0x110` | `e2c404aa081fa712c62de14b26a9114fdb8f78729c8f9b5a87f07058a075dc34` |
+| Encoder-open caller | `0x63C86B0C` | `0xA0` | `d3f0655e4eba75592037fee2f2b0bd82bb3bdd3ff07f7ef4a2bedc15f9d6fd33` |
+| First high-level builder / caller | `0x63692368` | `0x200` | `003515c250abc68fc4c119d9f86786390e52685ff6d636a3a3f8ce75ddec58e8` |
+| Second high-level builder / caller | `0x63692968` | `0x200` | `2815abb317554344231db3164593c44a89820bcefeee99272da6a00bf637de32` |
+
+Next target: find the descriptor/list producer that invokes the `0x63C844E4` setter, then connect that exact context instance to the input-image source fields and AVC/create-channel mode request. Until then, the codec-profile, incoming pixel format, and CODEC-V register fields must be treated as distinct layers.
