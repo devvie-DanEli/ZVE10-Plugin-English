@@ -387,3 +387,46 @@ The existing exact-image audit in Sections 1–14 has established the 4K table c
 No camera test is requested. No firmware, RAM, settings, or SD-card changes are authorized or implied.
 
 Reference: [A6400 Cine422 source](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c), including its HD_ROWS, CINE_CH_HD_BASE_PA, and HD1080_SITES definitions; [Cine422 README](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/README.md), including the distinct ILCE-7M3 HD 4:2:2 route.
+
+
+## 16. Donor HD row values and verification boundary
+
+A closer read of the A6400 Cine422 implementation makes the ordinary-HD donor recipe concrete, while also showing why it is not yet a ZV-E10 patch recipe.
+
+### 16.1 A6400 donor row recipe
+
+The donor defines five HD AVC records, indices 10–14, and five matching HD create-channel records at a separate table base with a 0x28-byte stride. The HD AVC row stride is 0x64 bytes.
+
+- Rows 10–11 use stock High profile level bytes `64 2A 01 00 05 07` (L4.2).
+- Rows 12–14 use stock High profile level bytes `64 29 01 00 05 07` (L4.1).
+- The donor's HD Cine422 target profile is `7A 33 02 01 04 06`.
+- Its matching create-channel field is `01 02 01 03 04 06`.
+- It changes the HD target/peak/CPB rate-control fields from the stock 50 Mbps values to the donor's 100 Mbps values.
+- It also updates GOP fields according to the selected GOP option.
+
+These bytes are recorded strictly as A6400 donor reference values. They are not approved values for the ZV-E10.
+
+### 16.2 What the donor verification actually proves
+
+Evidence E0837 is explicitly marked **verified offline**: the mod was built for the retail A6400 8.2.5.7 image and replayed in Unicorn against that real image, including mode changes, restore behavior, and refusal on a mismatched ORIL header. The same evidence explicitly says physical A6400 execution remains unverified pending on-device testing.
+
+Therefore the accurate evidence level is:
+
+- A6400 donor table edits and restore logic: offline emulator-verified.
+- A6400 physical camera operation: not verified by E0837.
+- ZV-E10 2.03 HD table layout/values: not yet extracted from the target image in this work session.
+- ZV-E10 physical operation: not tested, and no camera test is being requested yet.
+
+The donor README further records that the analogous ordinary HD-row upgrade was not tested on the ILCE-7M3, including its 50/60p rows. That is an additional reason not to treat cross-body table similarity as proof of the source image pipeline's compatibility.
+
+### 16.3 Updated port sequence
+
+1. Extract and hash the ZV-E10 HD AVC table region from the exact 2.03 image.
+2. Identify all HD raster groups and the five (or otherwise mode-specific) HD rows by dimensions and resolver match fields, rather than assuming the donor's row numbers.
+3. Locate the matching ZV-E10 HD create-channel records and verify their relationship to the same request object.
+4. Trace the HD request producer and selected CODEC V profile writer, including the source-side YC format and buffer geometry.
+5. Only after these static gates pass, build an offline target-image emulator test. Hardware testing remains a later, separately approved step.
+
+No target HD address, target profile bytes, or physical success claim is introduced by this donor comparison. No camera test is requested and no camera-side changes are authorized.
+
+References: [A6400 Cine422 source](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c), [E0837 retail A6400 offline validation](https://github.com/AlphaPrism-dev/prism-research/blob/main/docs/evidence/0837-cine422-port-a6400-8257.md), and [Cine422 README / ILCE-7M3 caveats](https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/README.md).
