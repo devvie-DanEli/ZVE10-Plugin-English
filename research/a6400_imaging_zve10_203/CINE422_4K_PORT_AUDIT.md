@@ -833,3 +833,50 @@ Pinned code windows (file offset = VA - `0x635C6000`):
 | CODEC-V context setter | `0x63C844E4` | `0x50` | `9a465f95d262ff4a3764c571cd82bf614c2a630155d264348048a1434d75218b` |
 
 This remains static reverse engineering of the stock 2.03 image. No camera-side test or firmware modification was performed.
+
+
+## 26. Setter-dispatch preconditions and callback copy semantics
+
+A focused re-read of the exact Thumb instructions around the dispatcher and callback wrapper refines Section 25. The setter call is behind several independent gates; the virtual callback wrapper also has conditional copy behavior that should not be confused with the callback's own result production.
+
+### 26.1 Dispatcher gate before the virtual callback
+
+At dispatcher VA `0x636B4770`:
+
+1. It reads the dispatch object's state word at `[r0+0x24C]`. The special callback path is taken only when this value equals `7`. Other values branch to a separate path beginning at `0x636B47F0`.
+2. It reads two 32-bit words from the incoming request at offsets `+0x10` and `+0x14`. Both are bitwise inverted and ORed. If both original words are `0xFFFFFFFF`, the dispatcher takes an early helper/error path and returns without entering the callback/selector dispatch. If either word differs from `0xFFFFFFFF`, it continues.
+3. It loads the callback/configuration object pointer from `[dispatch-object+0x248]`, passes the request subobject at `request+0x08), and supplies a stack result buffer at `sp+0x18) to the virtual callback wrapper at `0x63CA1BAA`.
+4. After that callback returns, it reads the selector again from `[request+0x08]`, rejects values above `6`, and dispatches through the TBB table. The table's case 6 reaches handler `0x63CA1B16`.
+
+This establishes that the setter path is reached only under a state-7 dispatcher condition, a non-sentinel request pair, and a post-callback selector value of 6. It does not decode what state 7 or selector 6 mean in camera/UI terms.
+
+### 26.2 What the virtual callback wrapper actually does
+
+The wrapper at `0x63CA1BAA` is a small virtual-method trampoline:
+
+- It loads the callback object's vtable pointer and invokes the method at vtable byte offset `+0x18`.
+- It retains the request-subobject pointer and, after the virtual method returns, checks the first word at that request subobject.
+- Only if that word equals `1` does the wrapper copy three words from the supplied stack result buffer into the callback object's inline storage at `object+0x08`.
+- It then returns to the dispatcher.
+
+Therefore, the wrapper itself does not construct the three-word result. That work, if any, belongs to the dynamically selected vtable method at slot `+0x18`. The earlier Section 25 wording that the virtual callback “populates” the result should be read as the overall virtual-callback sequence; the exact division is now clarified here. The concrete vtable target and the producer of the stack result values remain unidentified.
+
+### 26.3 Setter handler's final guard
+
+At handler VA `0x63CA1B16`, the first instruction dereferences the pointer stored at `[r1]`. If that pointer is null, the handler returns immediately and does not call the setter. If non-null, it:
+
+- stores that pointer at handler-parent `+0x41C`;
+- loads the setter owner pointer from handler-parent `+0x0C`;
+- calls wrapper `0x63C84A26`, which adds `0x408) before entering setter `0x63C844E4`.
+
+The complete static precondition chain is consequently:
+
+`dispatch-object+0x24C == 7` → request words at `+0x10/+0x14) are not both `0xFFFFFFFF` → virtual callback runs → post-callback selector is `6` → callback result pointer at `[r1]` is non-null → setter receives `[handler-parent+0x0C]+0x408`.
+
+The request subobject and handler's small result structure are related through the callback, but their field meanings and the identity of the dynamic callback target are not yet known. In particular, selector 6 must not be labeled as 4K, HD, 24p, 60p, 4:2:2, or 10-bit without finding its producer or obtaining a read-only runtime observation.
+
+### 26.4 Updated next trace
+
+The most useful next static target is now the callback object's vtable slot `+0x18` and the producer of the callback object's `+0x248) parent pointer. That should reveal who supplies the three-word result and how the request selector can become 6. In parallel, trace the handler-parent `+0x0C` owner back to its construction site; this remains the only proven input to the setter wrapper.
+
+No firmware bytes or camera state were changed. This is an exact-image static control-flow refinement only.
