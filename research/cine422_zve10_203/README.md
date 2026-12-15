@@ -233,7 +233,7 @@ Verified against the pinned image:
 - AVC rows 0–5 are type 4, 3840×2160, and carry the stock profile expected by the upstream Cine422 reference.
 - The full create-channel table begins at PA `0x03E8EFA4`, has 168 records at stride `0x28), and is directly resolved by the ZV-E10 `config_create_ch_param` code at file offset `0x004377CC`.
 - Width/height live at full-record offsets `+0x18/+0x1A`; the six-byte create-channel profile lives at `+0x1C`.
-- AVC rows 0–5 each have one unique matching create-channel record 0–5 across the 168-entry table. HD rows 10–14 likewise map uniquely to records 10–14.
+- AVC rows 0–5 each have one unique static six-field content match in create-channel records 0–5 across the 168-entry table. HD rows 10–14 likewise match records 10–14. The runtime caller that builds `config_create_ch_param`'s incoming request from the selected AVC row is still open.
 - The 4K records are all 3840×2160. The previous claim that record 5 was 1080p was an offset error and has been corrected in both the documentation and read-only validators.
 
 The detailed instruction trace, record field mapping, hashes, and correction are in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md) and [CINE422_4K_ENCODER_TRACE.md](CINE422_4K_ENCODER_TRACE.md).
@@ -250,8 +250,14 @@ The existing APL0 candidate at `0x639253AC` is now disassembled with its replace
 
 ## Upstream native 4K reference update
 
-The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. The ZV-E10's own `config_create_ch_param` consumer is now mapped and the six 4K AVC rows uniquely match full create-channel records 0–5; its separate HD rows 10–14 match create-channel records 10–14. The A6100 and A7RM4A variants also retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md) and [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
+The AlphaPrism source pairs six AVC rows and six create-channel records by index for its 4K modes. The ZV-E10's own `config_create_ch_param` table consumer is mapped; its six-record 4K block has unique static key matches to AVC rows 0–5, and its HD block has unique static key matches to rows 10–14. The runtime request-object caller chain is still not proven. The A6100 and A7RM4A variants also retain native 4K Cine422 modes while disabling the separate 6K-to-1080p bypass. See [UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md) and [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md).
 
 ## Native 4K profile candidates and offline model
 
 The six ZV-E10 2.03 AVC rows' stock M/N and IDR/SL arrays now also match the AlphaPrism reference row-for-row. A separate candidate map records the reference-derived 10-bit 4:2:2 All-Intra and 8-bit 4:2:2 profile/channel bytes, with explicit non-deployable boundaries. The reference-only in-memory model reports byte-exact restoration for its three candidate modes; it does not emulate encoder behavior or validate recorded footage. See [NATIVE_4K_CANDIDATE_PROFILE_MAP.md](NATIVE_4K_CANDIDATE_PROFILE_MAP.md) and [model_native_4k_candidates.py](model_native_4k_candidates.py).
+
+## Recording-depth path and YC-format limits
+
+The matching Linux-side MPR library accepts recording-depth enum values named 8-bit/10-bit/12-bit and RecStart copies the selected value into MovieRecParam. Original-instruction tests show that the downstream quality converter selects distinct public identifiers for 10-bit on some quality/color combinations, but 12-bit maps to the same identifiers as 8-bit in all tested cases. This is a configuration-path lead, not proof of true 10-bit YC samples.
+
+The RTOS YC metadata helper maps its source byte +0x36 to a binary 0/1 open-param flag, normalizes compression, and sets input_image_chroma to 0. The matching open-param diagnostic labels those fields but does not define physical pixel layout or prove that 0 means 4:2:2. Earlier Imola capacity values are pixel-count buckets, not packed/padded byte counts. See [MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md](MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md).
