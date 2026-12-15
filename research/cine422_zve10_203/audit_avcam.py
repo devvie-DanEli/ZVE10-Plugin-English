@@ -335,6 +335,36 @@ def main() -> int:
     print("  request-key model: 4K type-4 quality 11/12, type-5 quality 11/12, HD type-4 quality 13: 17 unique matches PASS")
     print("  Type-5 is recorded as stream-type ID 5 only; its public format/menu label remains unresolved.")
 
+    # The encoder stream-type guards distinguish AVC, HEVC, and MPEG-2.
+    # Stream type 5 takes the explicit successful branch in the AVC guard.
+    avc_guard = 0x7E489A
+    hevc_guard = 0x7E48CC
+    mpeg2_guard = 0x7E4882
+    check_exact(
+        blob, avc_guard,
+        bytes.fromhex("d0 f8 f8 06 01 28 13 d0 78 b1 04 28 0d d0 "
+                      "05 28 0b d0 08 28 09 d0 11 28 07 d0 "
+                      "10 28 07 d0 a0 f1 14 02 50 42 40 eb "
+                      "02 00 70 47 01 20 70 47 01 20 70 47"),
+        "AVC stream-type classifier (accepts type ID 5)")
+    check_exact(
+        blob, hevc_guard,
+        bytes.fromhex("d0 f8 f8 06 0e 28 09 d0 13 28 07 d0 "
+                      "12 28 07 d0 a0 f1 15 01 48 42 40 eb "
+                      "01 00 70 47 01 20 70 47 01 20 70 47"),
+        "HEVC stream-type classifier (type ID 5 falls through to false)")
+    check_exact(
+        blob, mpeg2_guard,
+        bytes.fromhex("d0 f8 f8 06 06 28 05 d0 a0 f1 07 03 "
+                      "58 42 40 eb 03 00 70 47 01 20 70 47"),
+        "MPEG-2 stream-type classifier (type ID 5 falls through to false)")
+    check_exact(blob, 0x4350A6, bytes.fromhex("f3 af fb f8"),
+                "AVC selector calls AVC stream-type classifier")
+    check_exact(blob, 0x4347D6, bytes.fromhex("f3 b0 f8 60"),
+                "encoder start-segment calls AVC stream-type classifier")
+    print("  stream type 5 -> AVC classifier true; HEVC false; MPEG-2 false: PASS")
+    print("  Public XAVC/container/menu label for stream type 5 remains unresolved.")
+
     # The selector has a second, reduced-key fallback pass over the same
     # 148-row AVC table. It matches type (+0x00) and one u16 (+0x06), then
     # persists the selected row pointer into this+0x7e0.
