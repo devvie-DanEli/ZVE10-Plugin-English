@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline reference-model checks for candidate native 4K Cine422 table edits.
+"""Offline reference-model checks for candidate native 4K and 1080p Cine422 table edits.
 
 This script never writes a firmware image, camera, or output binary. It applies
 reference-derived candidate bytes to an in-memory copy only, checks the exact
@@ -26,8 +26,27 @@ CH_HD_FIRST_INDEX = 10
 CH_STRIDE = 0x28
 CH_TABLE_COUNT = 0xA8
 ROW_COUNT = 6
+HD_ROW_FIRST = 10
+HD_ROW_COUNT = 5
 
 STOCK_PROFILE = bytes.fromhex("64 33 01 00 05 07")
+STOCK_HD_PROFILES = (
+    bytes.fromhex("64 2A 01 00 05 07"),
+    bytes.fromhex("64 2A 01 00 05 07"),
+    bytes.fromhex("64 29 01 00 05 07"),
+    bytes.fromhex("64 29 01 00 05 07"),
+    bytes.fromhex("64 29 01 00 05 07"),
+)
+STOCK_HD_MN = (0x001E0003, 0x00180003, 0x000F0003, 0x000C0003, 0x000C0003)
+STOCK_HD_IDR_SL = (0x0400003C, 0x04000030, 0x0400001E, 0x04000018, 0x04000018)
+REFERENCE_HD_10B_422_PROFILES = (
+    bytes.fromhex("7A 2A 02 01 04 06"),
+    bytes.fromhex("7A 2A 02 01 04 06"),
+    bytes.fromhex("7A 29 02 01 04 06"),
+    bytes.fromhex("7A 29 02 01 04 06"),
+    bytes.fromhex("7A 29 02 01 04 06"),
+)
+REFERENCE_HD_10B_422_CREATE_CH = bytes.fromhex("01 02 01 03 04 06")
 STOCK_CREATE_CH = bytes.fromhex("00 01 01 03 05 07")
 STOCK_MN = (0x000F0003, 0x000C0003, 0x000F0003,
             0x000C0003, 0x000C0003, 0x000C0003)
@@ -106,6 +125,86 @@ def verify_native_4k_baseline(data: bytes) -> None:
             raise ValueError(f"HD create_ch record {index} is not 1920x1080")
         if data[record + 0x1C : record + 0x22] != STOCK_CREATE_CH:
             raise ValueError(f"HD create_ch record {index} signature differs from stock")
+
+
+def verify_native_1080_baseline(data: bytes) -> None:
+    """Verify stock HD rows 10..14 and their matching 1080p create_ch records."""
+    row_base = pa_offset(ROW_PA_BASE)
+    table_base = pa_offset(CH_TABLE_BASE_PA)
+    for index in range(HD_ROW_COUNT):
+        row_index = HD_ROW_FIRST + index
+        record_index = CH_HD_FIRST_INDEX + index
+        row = row_base + row_index * ROW_STRIDE
+        record = table_base + record_index * CH_STRIDE
+        if u32(data, row + 4) != 0x04380780:
+            raise ValueError(f"HD AVC row {row_index} is not 1920x1080")
+        if data[row + 0x25 : row + 0x2B] != STOCK_HD_PROFILES[index]:
+            raise ValueError(f"HD AVC row {row_index} stock profile differs")
+        if u32(data, row + 0x1C) != STOCK_HD_MN[index]:
+            raise ValueError(f"HD AVC row {row_index} stock M/N differs")
+        if u32(data, row + 0x20) != STOCK_HD_IDR_SL[index]:
+            raise ValueError(f"HD AVC row {row_index} stock IDR/SL differs")
+        if u32(data, record + 0x18) != 0x04380780:
+            raise ValueError(f"HD create_ch record {record_index} is not 1920x1080")
+        if data[record + 0x1C : record + 0x22] != STOCK_CREATE_CH:
+            raise ValueError(f"HD create_ch record {record_index} stock signature differs")
+
+
+def hd_allowed_offsets() -> set[int]:
+    allowed: set[int] = set()
+    row_base = pa_offset(ROW_PA_BASE)
+    table_base = pa_offset(CH_TABLE_BASE_PA)
+    for index in range(HD_ROW_COUNT):
+        row = row_base + (HD_ROW_FIRST + index) * ROW_STRIDE
+        record = table_base + (CH_HD_FIRST_INDEX + index) * CH_STRIDE
+        allowed.update(range(row + 0x25, row + 0x2B))
+        allowed.update(range(record + 0x1C, record + 0x22))
+    return allowed
+
+
+def build_hd_10b_422_candidate(stock: bytes) -> bytearray:
+    """Apply AlphaPrism's HD L4.2/L4.1 profile family to a RAM-only copy."""
+    verify_stock_image(stock)
+    verify_native_1080_baseline(stock)
+    result = bytearray(stock)
+    row_base = pa_offset(ROW_PA_BASE)
+    table_base = pa_offset(CH_TABLE_BASE_PA)
+    for index in range(HD_ROW_COUNT):
+        row = row_base + (HD_ROW_FIRST + index) * ROW_STRIDE
+        record = table_base + (CH_HD_FIRST_INDEX + index) * CH_STRIDE
+        result[row + 0x25 : row + 0x2B] = REFERENCE_HD_10B_422_PROFILES[index]
+        result[record + 0x1C : record + 0x22] = REFERENCE_HD_10B_422_CREATE_CH
+    allowed = hd_allowed_offsets()
+    changed = {i for i, (before, after) in enumerate(zip(stock, result)) if before != after}
+    if changed - allowed:
+        raise AssertionError(f"HD candidate changed unexpected offsets: {sorted(changed - allowed)[:8]}")
+    return result
+
+
+def verify_hd_10b_422_candidate(stock: bytes, candidate: bytearray) -> None:
+    row_base = pa_offset(ROW_PA_BASE)
+    table_base = pa_offset(CH_TABLE_BASE_PA)
+    for index in range(HD_ROW_COUNT):
+        row = row_base + (HD_ROW_FIRST + index) * ROW_STRIDE
+        record = table_base + (CH_HD_FIRST_INDEX + index) * CH_STRIDE
+        if candidate[row + 0x25 : row + 0x2B] != REFERENCE_HD_10B_422_PROFILES[index]:
+            raise AssertionError(f"HD 10-bit 4:2:2 AVC profile row {HD_ROW_FIRST + index} mismatch")
+        if candidate[record + 0x1C : record + 0x22] != REFERENCE_HD_10B_422_CREATE_CH:
+            raise AssertionError(f"HD 10-bit 4:2:2 create_ch record {CH_HD_FIRST_INDEX + index} mismatch")
+        if u32(candidate, row + 0x1C) != STOCK_HD_MN[index]:
+            raise AssertionError(f"HD candidate unexpectedly changed M/N row {HD_ROW_FIRST + index}")
+        if u32(candidate, row + 0x20) != STOCK_HD_IDR_SL[index]:
+            raise AssertionError(f"HD candidate unexpectedly changed IDR/SL row {HD_ROW_FIRST + index}")
+    changed = {i for i, (before, after) in enumerate(zip(stock, candidate)) if before != after}
+    if changed - hd_allowed_offsets():
+        raise AssertionError(f"HD candidate changed unexpected offsets: {sorted(changed - hd_allowed_offsets())[:8]}")
+
+
+def restore_hd_candidate(candidate: bytearray, stock: bytes) -> bytearray:
+    restored = bytearray(candidate)
+    for offset in hd_allowed_offsets():
+        restored[offset] = stock[offset]
+    return restored
 
 
 def allowed_offsets(mode: dict[str, object]) -> set[int]:
@@ -197,8 +296,10 @@ def main() -> int:
     stock = args.av_cam.read_bytes()
     verify_stock_image(stock)
     verify_native_4k_baseline(stock)
+    verify_native_1080_baseline(stock)
     print(f"target_sha256={EXPECTED_SHA256} PASS")
     print("native_4k_rows=6 type=4 raster=3840x2160 stock_profile/GOP PASS")
+    print("native_1080_rows=10..14 raster=1920x1080 L4.2/L4.1 stock_profile/GOP PASS")
     for mode_name in REFERENCE_MODES:
         candidate = build_candidate(stock, mode_name)
         verify_candidate(stock, candidate, mode_name)
@@ -207,6 +308,14 @@ def main() -> int:
             raise AssertionError(f"{mode_name}: OFF restoration was not byte-exact")
         print(f"candidate_model={mode_name} changed_bytes={sum(a != b for a, b in zip(stock, candidate))} PASS")
         print(f"candidate_model={mode_name} off_restore=byte-exact PASS")
+
+    hd_candidate = build_hd_10b_422_candidate(stock)
+    verify_hd_10b_422_candidate(stock, hd_candidate)
+    hd_restored = restore_hd_candidate(hd_candidate, stock)
+    if bytes(hd_restored) != stock:
+        raise AssertionError("native 1080p 10-bit 4:2:2 OFF restoration was not byte-exact")
+    print(f"candidate_model=1080p-10b-422 changed_bytes={sum(a != b for a, b in zip(stock, hd_candidate))} PASS")
+    print("candidate_model=1080p-10b-422 off_restore=byte-exact PASS")
     print("No output binary created; no camera access or writes performed.")
     return 0
 
