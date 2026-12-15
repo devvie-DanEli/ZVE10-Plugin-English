@@ -1,6 +1,6 @@
 # Cine422 native 4K encoder and create-channel trace — ZV-E10 FW 2.03
 
-**Status:** the exact-target AVC table, full create-channel table consumer, record geometry, and unique AVC-to-create_ch mapping are now verified. Native 4:2:2 encoder/YC output behavior is not yet verified.
+**Status:** the exact-target AVC table and full create-channel table consumer are mapped; geometry and static field-key correlations are verified. Runtime AVC-row selection and native 4:2:2 encoder/YC output behavior are not yet verified.
 
 Target image:
 - File: `av-cam.bin`
@@ -67,14 +67,14 @@ The address `0x03E8EFC0` is therefore the profile field of full record 0 (`0x03E
 
 Records 6–9 are also 1920×1080 but use a different profile signature: `00 01 01 02 01 07`.
 
-### 2.3 AVC-row to create_ch-record mapping is now verified
+### 2.3 Static AVC-row / create_ch-record field correlation
 
-The matching fields in each AVC row and the corresponding full create-channel record have an exact six-field correspondence:
+The inspected AVC-row fields and create-channel record fields form an exact six-field content key:
 
 - AVC row offsets: `+0x00, +0x08, +0x0C, +0x10, +0x14, +0x04`.
 - create-channel record offsets: `+0x00, +0x04, +0x08, +0x0C, +0x10, +0x18`.
 
-The six-field key for each AVC row was compared with all 168 full create-channel records. Each native 4K AVC row has exactly one match, at the same index:
+The six-field key derived from each AVC row was compared with all 168 full create-channel records. Each native 4K AVC row has exactly one content match, at the same index:
 
 | AVC row | Unique full create_ch record |
 |---:|---:|
@@ -85,7 +85,7 @@ The six-field key for each AVC row was compared with all 168 full create-channel
 | 4 | 4 |
 | 5 | 5 |
 
-The same unique match holds for HD AVC rows 10–14 and create-channel records 10–14.
+The same unique content match holds for HD AVC rows 10–14 and create-channel records 10–14. This is a strong static data correlation and agrees with AlphaPrism's index-pairing convention. It is not yet proof that the runtime caller populates the `config_create_ch_param` input object from those exact AVC rows; that caller/object-construction path remains open.
 
 Hashes for the correctly bounded full records:
 - 4K full records 0–5 (240 bytes): `2b05aa2998744f7e51469720130291d8e4b357d82b6556f9b372921b2f7b1c9b`.
