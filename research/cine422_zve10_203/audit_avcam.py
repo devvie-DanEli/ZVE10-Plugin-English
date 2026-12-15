@@ -254,13 +254,13 @@ def main() -> int:
             f"AVC fallback scan table target mismatch: expected {avc_table_off:#x}, got {fallback_target:#x}"
         )
     check_exact(blob, 0x43522A,
-                bytes.fromhex("58 f2 2a 16 d1 d7"),
+                bytes.fromhex("f2 58 16 2a d7 d1"),
                 "AVC fallback scan sentinel loop")
     check_exact(blob, 0x435236,
                 bytes.fromhex("d4 f8 f8 16 8a 42 23 d1 f2 18 "
                               "d1 88 b4 f8 ee 26 91 42 1d d1"),
                 "AVC fallback scan reduced type/frame selector")
-    check_exact(blob, 0x435280, bytes.fromhex("f8 c4 57 e0"),
+    check_exact(blob, 0x435280, bytes.fromhex("c4 f8 e0 57"),
                 "AVC fallback selected-row pointer store at +0x7e0")
 
     avc_sentinel_index = 148
