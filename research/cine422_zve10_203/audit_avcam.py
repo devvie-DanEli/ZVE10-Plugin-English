@@ -195,6 +195,49 @@ def main() -> int:
     )
     print("  selected record index reused by descriptor helper at all four callsites: PASS")
 
+    # Verify the AVC configuration-row selector in
+    # create_imola_enc_start_param() (enc/imola_enc_param.cpp).
+    avc_selector_entry = 0x435080
+    avc_selector_ldr = 0x4350B2
+    avc_selector_add = 0x4350B8
+    check_exact(blob, avc_selector_entry,
+                bytes.fromhex("2d e9 f0 43 04 46 00 f5 dc 60 89 b0"),
+                "create_imola_enc_start_param Thumb entry")
+    check_exact(blob, avc_selector_ldr, bytes.fromhex("df f8 04 59"),
+                "AVC start-param table LDR.W")
+    check_exact(blob, avc_selector_add, bytes.fromhex("7d 44"),
+                "AVC start-param table ADD PC")
+    avc_pool = ((avc_selector_ldr + 4) & ~3) + 0x904
+    avc_table_target = u32(blob, avc_pool) + avc_selector_add + 4
+    avc_table_off = pa_to_offset(ROW_BASE_PA)
+    if avc_table_target != avc_table_off:
+        raise ValueError(
+            f"AVC start-param table target mismatch: expected {avc_table_off:#x}, got {avc_table_target:#x}"
+        )
+    check_exact(blob, 0x435140, bytes.fromhex("64 22"),
+                "AVC table row stride immediate 0x64")
+    check_exact(blob, 0x4351CC, bytes.fromhex("64 35"),
+                "AVC table row pointer increment 0x64")
+    check_exact(blob, 0x4350BE,
+                bytes.fromhex("d4 f8 f8 16 8a 42 40 f0 81 80 "
+                              "35 f8 12 1c b4 f8 ee 26 91 42"),
+                "AVC selector compares config type and row fields")
+    check_exact(blob, 0x435148, bytes.fromhex("c4 f8 e0 37"),
+                "AVC selector stores selected row pointer at this+0x7e0")
+    check_exact(blob, 0x43782A, bytes.fromhex("fd f7 29 fc"),
+                "action_open_command calls create_imola_enc_start_param")
+    check_exact(blob, 0x43512E, bytes.fromhex("df f8 90 38 7b 44"),
+                "AVC selector overwrite-config diagnostic reference")
+    check_exact(blob, 0x43516A, bytes.fromhex("df f8 68 38 7b 44"),
+                "AVC selector found-index diagnostic reference")
+    print(
+        f"  config_start_param_avc_table={ROW_BASE_PA:#010x} "
+        f"selector={avc_selector_entry:#x} stride=0x64 PASS"
+    )
+    print("  action_open_command invokes the AVC-row selector before create_ch scan: PASS")
+    print("  selected AVC row pointer is retained in encoder state +0x7e0: PASS")
+    print("  Source values populating state selector fields remain a separate trace requirement.")
+
     # Verify sfmc_enc_codec_video::open -> image-info field transfer.
     # The helper is passed the PIN_YC_IMAGE_SIZE_INFO pointer in r1 and an
     # output block at open_param+0x3c in r3.
