@@ -238,6 +238,103 @@ def main() -> int:
     print("  selected AVC row pointer is retained in encoder state +0x7e0: PASS")
     print("  Source values populating state selector fields remain a separate trace requirement.")
 
+    # The selector has a second, reduced-key fallback pass over the same
+    # 148-row AVC table. It matches type (+0x00) and one u16 (+0x06), then
+    # persists the selected row pointer into this+0x7e0.
+    fallback_ldr = 0x435224
+    fallback_add = 0x435228
+    fallback_pool = 0x4359E4
+    check_exact(blob, fallback_ldr, bytes.fromhex("df f8 bc 67"),
+                "AVC fallback-scan table LDR.W")
+    check_exact(blob, fallback_add, bytes.fromhex("7e 44"),
+                "AVC fallback-scan table ADD PC")
+    fallback_target = u32(blob, fallback_pool) + fallback_add + 4
+    if fallback_target != avc_table_off:
+        raise ValueError(
+            f"AVC fallback scan table target mismatch: expected {avc_table_off:#x}, got {fallback_target:#x}"
+        )
+    check_exact(blob, 0x43522A,
+                bytes.fromhex("58 f2 2a 16 d1 d7"),
+                "AVC fallback scan sentinel loop")
+    check_exact(blob, 0x435236,
+                bytes.fromhex("f8 d4 16 f8 8a 42 d1 23 18 f2 "
+                              "88 d1 f8 b4 26 ee 91 42 d1 1d"),
+                "AVC fallback scan reduced type/frame selector")
+    check_exact(blob, 0x435280, bytes.fromhex("f8 c4 57 e0"),
+                "AVC fallback selected-row pointer store at +0x7e0")
+
+    avc_sentinel_index = 148
+    for index in range(avc_sentinel_index):
+        row_off = avc_table_off + index * ROW_STRIDE
+        if u32(blob, row_off) == 0x16:
+            raise ValueError(f"AVC table ended early at row {index}")
+    sentinel_off = avc_table_off + avc_sentinel_index * ROW_STRIDE
+    if u32(blob, sentinel_off) != 0x16:
+        raise ValueError("AVC table sentinel missing at expected row 148")
+    avc_table_hash = hashlib.sha256(
+        blob[avc_table_off:avc_table_off + avc_sentinel_index * ROW_STRIDE]
+    ).hexdigest()
+    if avc_table_hash != "625f04ebc8655c5f65489ea984aa156d7d2f71559ea9cd663edfcbb88d61d840":
+        raise ValueError(f"AVC selector table hash mismatch: {avc_table_hash}")
+    print("  fallback selector scans the same AVC table with type/+0x06 reduced key: PASS")
+    print("  AVC config table entries=148, first sentinel=0x16 at index 148: PASS")
+    print(f"  AVC selector table SHA-256={avc_table_hash} PASS")
+
+    # Separate type-5 4K rows (37..42) share the same raster/profile bytes
+    # as type-4 rows (0..5) but carry different GOP/selector metadata. They
+    # are deliberately inventoried, not patched, until their mode semantics
+    # and runtime selection state are understood.
+    type5_rows = []
+    for index in range(37, 43):
+        row_off = avc_table_off + index * ROW_STRIDE
+        if u32(blob, row_off) != 5 or u32(blob, row_off + 4) != 0x08700F00:
+            raise ValueError(f"secondary 4K AVC row {index} type/raster mismatch")
+        check_exact(blob, row_off + 0x25, bytes.fromhex("64 33 01 00 05 07"),
+                    f"secondary type-5 4K AVC profile row {index}")
+        record_off = table_off + index * CH_STRIDE
+        if u32(blob, record_off + CH_GEOMETRY_OFFSET) != 0x08700F00:
+            raise ValueError(f"secondary 4K create_ch record {index} raster mismatch")
+        check_exact(blob, record_off + CH_PROFILE_OFFSET,
+                    bytes.fromhex("00 01 01 03 05 07"),
+                    f"secondary type-5 4K create_ch signature record {index}")
+        key = (
+            u32(blob, row_off + 0x00),
+            u32(blob, row_off + 0x08),
+            u32(blob, row_off + 0x0C),
+            u32(blob, row_off + 0x10),
+            u32(blob, row_off + 0x14),
+            u32(blob, row_off + 0x04),
+        )
+        matches = []
+        for candidate_index in range(CH_TABLE_COUNT):
+            candidate = table_off + candidate_index * CH_STRIDE
+            candidate_key = (
+                u32(blob, candidate + 0x00),
+                u32(blob, candidate + 0x04),
+                u32(blob, candidate + 0x08),
+                u32(blob, candidate + 0x0C),
+                u32(blob, candidate + 0x10),
+                u32(blob, candidate + CH_GEOMETRY_OFFSET),
+            )
+            if candidate_key == key:
+                matches.append(candidate_index)
+        if matches != [index]:
+            raise ValueError(
+                f"type-5 4K AVC row {index} static key does not uniquely match create_ch record {index}: {matches}"
+            )
+        type5_rows.append(row_off)
+    type5_hash = hashlib.sha256(blob[type5_rows[0]:type5_rows[-1] + ROW_STRIDE]).hexdigest()
+    if type5_hash != "0117cb3b502bab5b3ee6607eed29cc808393a456de60f7ee29e07a851d066a59":
+        raise ValueError(f"type-5 4K AVC row 37..42 hash mismatch: {type5_hash}")
+    type5_ch_hash = hashlib.sha256(
+        blob[table_off + 37*CH_STRIDE:table_off + 43*CH_STRIDE]
+    ).hexdigest()
+    if type5_ch_hash != "dfc8e70783304cea8281422e58d17ee3fd35b87bffe7d59710476df929de5f5d":
+        raise ValueError(f"type-5 4K create_ch region hash mismatch: {type5_ch_hash}")
+    print("  type-5 4K rows 37..42 and create_ch records 37..42: stock raster/profile and unique static keys PASS")
+    print(f"  type-5 AVC rows SHA-256={type5_hash}; create_ch SHA-256={type5_ch_hash}")
+    print("  type-5 row semantics are unresolved; no candidate profile is written for this family.")
+
     # Verify sfmc_enc_codec_video::open -> image-info field transfer.
     # The helper is passed the PIN_YC_IMAGE_SIZE_INFO pointer in r1 and an
     # output block at open_param+0x3c in r3.
