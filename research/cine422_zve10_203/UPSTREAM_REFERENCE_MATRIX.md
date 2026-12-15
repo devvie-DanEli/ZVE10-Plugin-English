@@ -15,7 +15,7 @@ The source marks ILCE-6100 and ILCE-7RM4A builds with `CINE_NO_HD1080`, because 
 
 Reference source: https://github.com/AlphaPrism-dev/prism-research/blob/main/mods/cine422/cine422.c
 
-## Six-row AVC / create-channel pairing is verified in the ZV-E10 image
+## ZV-E10 create-channel consumer and static AVC-row correlations
 
 The reference's `preflight_video` and patch loops iterate 4K indices 0–5 and address:
 - AVC row: `CINE_ROW_BASE_PA + r * 0x64`.
