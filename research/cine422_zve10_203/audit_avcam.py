@@ -204,7 +204,7 @@ def main() -> int:
                 bytes.fromhex("17 ab 15 90 20 46 fd f7 d9 ff"),
                 "open passes ImageSizeInfo to metadata helper")
     check_exact(blob, 0x0C6924, bytes.fromhex("2d e9 f0 43"),
-                "codec open ImageSizeInfo normalization helper entry")
+                "YC ImageSizeInfo to IMOLA open-param substructure helper entry")
     check_exact(blob, 0x0C6958,
                 bytes.fromhex("91 f8 2f 30 02 2b 04 d0 03 2b 02 d0 01 2b 18 bf 00 23 a3 61"),
                 "YC compression byte +0x2f normalized to 0..3 at output +0x18")
@@ -230,9 +230,10 @@ def main() -> int:
                     f"{label} diagnostic ADD-PC")
         check_exact(blob, add + 4, field_load,
                     f"{label} diagnostic field load at +{field_offset:#x}")
-    print("  codec open parameter labels/field offsets +0x50/+0x54/+0x58: PASS")
-    print("  ImageSizeInfo byte +0x36 -> bit-depth boolean (0/1), not numeric depth: PASS")
-    print("  ImageSizeInfo byte +0x2f -> compress enum 0..3; open input_image_chroma field set to 0: PASS")
+    print("  open_param diagnostic labels/field offsets +0x50/+0x54/+0x58: PASS (independent reader check)")
+    print("  ImageSizeInfo byte +0x36 -> open-param flag 0/1, not numeric 8/10/12 depth: PASS")
+    print("  ImageSizeInfo byte +0x2f -> compression enum 0..3; open input_image_chroma field is set to 0: PASS")
+    print("  Meanings of source +0x36 and input_image_chroma=0 are not proven to represent physical bit depth or 4:2:2.")
     print("  This does not establish the actual YC sample precision or 4:2:2 producer format.")
 
     print("create_ch_geometry_and_signatures:")
