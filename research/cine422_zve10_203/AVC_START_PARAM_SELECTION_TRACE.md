@@ -166,7 +166,7 @@ Exact region hashes:
 - AVC rows 37–42, 600 bytes: `0117cb3b502bab5b3ee6607eed29cc808393a456de60f7ee29e07a851d066a59`.
 - Full create-channel records 37–42, 240 bytes: `dfc8e70783304cea8281422e58d17ee3fd35b87bffe7d59710476df929de5f5d`.
 
-The type-5 group differs in row type, GOP/IDR fields, row indexes, and the `+0x60` word. Its real recording-mode role is not yet identified. The current AlphaPrism Cine422 source edits rows 0–5, not rows 37–42. Do **not** copy the profile patch to rows 37–42 until the state fields and user-facing selection are understood.
+The type-5 group differs in stream-type ID, IDR/short-length fields, row indexes, and the `+0x60` word. Under the selector's direct request-copy mapping, these rows require request stream-type ID 5 rather than ID 4. The public Sony codec/menu label and the user-facing recording setting that emits ID 5 are not yet identified. The current AlphaPrism Cine422 source edits rows 0–5, not rows 37–42. Do **not** copy the profile patch to rows 37–42 until the public meaning and native producer path for stream type 5 are established.
 
 ## 6. action_open_command() invokes the AVC selector before create-channel lookup
 
@@ -176,23 +176,25 @@ The action-open path retains:
 - encoder state object in `r4`;
 - incoming open request in `r5).
 
-It invokes the AVC start-parameter selector, then proceeds through the open-command work that scans the full create-channel table and builds the descriptor. This confirms the AVC row selector and create-channel lookup are part of the same IMOLA open-command path. It still does not prove how the incoming request object is constructed from a selected AVC row, or which encoder-state values were set by the active recording mode before action-open begins.
+It invokes the AVC start-parameter selector, then proceeds through the open-command work that scans the full create-channel table and builds the descriptor. This confirms the AVC row selector and create-channel lookup are part of the same IMOLA open-command path. The selector's inputs are now known: the open request is copied verbatim to encoder-object+0x6E4 before comparison, and the chosen row pointer is then consumed by create_imola_enc_start_segment(). The remaining upstream gap is the caller that chooses the request's stream-type, frame-rate, and quality values from the user-facing movie mode.
 
 The existing validator now checks:
-- selector entry/prologue;
-- primary table LDR/ADD-PC target;
-- primary 0x64-byte stride and compare signatures;
-- state `+0x7E0` selected-row pointer store;
-- action-open BL callsite;
+- selector entry and its 0x88-byte request memcpy to object+0x6E4;
+- primary table LDR/ADD-PC target and 0x64-byte stride;
+- all seven incoming request fields used by the row matcher;
+- selected-row pointer storage at object+0x7E0;
+- action-open callsite and start-segment consumption of the selected row;
 - secondary fallback table reference and reduced-key loop;
-- table sentinel position, full table hash, and the type-5 4K row/create-channel inventory.
+- table sentinel position, full table hash, and type-5 4K row/create-channel inventory;
+- 17 static request-key cases covering 4K stream IDs 4 and 5 and 1080p stream ID 4.
 
 ## 7. Remaining work
 
-1. Trace the setters/writers for the selector state fields, especially `this+0x6F8`, `+0x6EE`, `+0x6EC`, `+0x704`, `+0x700`, `+0x718`, and `+0x6FC`. Tie their values to the stock recording-mode configuration.
-2. Determine what differentiates the type-4 and type-5 4K families and whether row 37–42 participates in any native 4:2:2 or 4:2:0 menu mode.
-3. Trace how the incoming create-channel request object is built from the AVC/start-parameter selection.
+1. Trace the higher-level caller that selects the request's stream-type, frame-rate, and quality values from each user-facing movie mode. The selector and its request-field mapping are now verified.
+2. Recover the public Sony meaning of stream-type ID 5 and identify which menu/recording path selects rows 37–42. Keep that family separate until its format is established.
+3. Confirm the relationship between the selected AVC row and the incoming create_ch request fields at the higher-level caller. The table consumer and descriptor builder are mapped; the exact upstream mode-to-request builder remains open.
 4. Independently establish native YC sample precision, chroma sampling, and buffer packing; encoder profile bytes cannot create 10-bit source samples by themselves.
-5. Run target-specific instruction replay, then consider a controlled recording test only when the offline path is coherent.
+5. Complete target-specific instruction replay for the selected rows and their profile changes, then consider a controlled recording test only when the offline path is coherent.
+
 
 No camera test is requested yet. No firmware or camera memory has been modified.
