@@ -24,7 +24,7 @@ The six AVC rows are type 4 / 3840×2160. All six carry stock profile `64 33 01 
 | 4 | `0x000C0003` | `0x08000018` | 100M family |
 | 5 | `0x000C0003` | `0x08000018` | 50M family |
 
-The exact six-row equality was independently checked against the uploaded firmware. The ZV-E10 `config_create_ch_param` consumer resolves the full 168-entry table and matches each AVC row 0–5 uniquely to create-channel record 0–5 by dimensions and configuration fields. This mapping is now target-verified.
+The exact six-row equality was independently checked against the pinned firmware. The ZV-E10 `config_create_ch_param` consumer resolves and scans the full 168-entry table. A six-field key derived from AVC rows 0–5 has a unique content match in create-channel records 0–5; HD rows 10–14 likewise match records 10–14. This is a strong static correlation, but the runtime caller that populates the consumer's incoming parameter object from the AVC mode selection is still untraced.
 
 ## Reference-derived native 4K modes
 
@@ -53,7 +53,7 @@ The 8-bit 4:2:2 reference mode keeps predictive GOP semantics and uses the row's
 
 ## What must be resolved before any patch
 
-1. Finish tracing how the selected AVC record is turned into the incoming parameter object consumed by `config_create_ch_param`; the table base, record layout, and unique row-to-record mappings are now verified.
+1. Trace the caller that populates `config_create_ch_param`'s incoming parameter object from the selected AVC mode; the table base, record layout, consumer, and static field-key correlations are verified, but direct runtime pairing is not.
 2. Establish whether native 4K 4:2:2 uses the stock compressed 4K input/YC path. Do not apply the existing 4.9K-to-1080p VFX, APL0, IMOLA width, or chroma changes to this native 4K mode by assumption.
 3. Recover the exact target-specific encoder field semantics and verify profile selection, bit depth, chroma order, GOP, and 4K bitrate constraints.
 4. Build an offline target-locked instruction replay for mode transitions and byte-exact OFF restoration.
@@ -79,4 +79,4 @@ The model was exercised against the exact uploaded `av-cam.bin`:
 | 4K 10-bit 4:2:2 All-Intra | 78 | Byte-exact PASS |
 | 4K 8-bit 4:2:2 | 24 | Byte-exact PASS |
 
-The byte counts report differences from stock, not the number of bytes written to a device. This is a table-state and restoration model only. It does not emulate the ZV-E10's native encoder, YC/SSYC data producer, input-buffer format, sensor cadence, or an H.264 bitstream. The next hard gate is the incoming request-object/caller mapping, native YC bit-depth and chroma producer, and target-specific ARM instruction replay.
+The byte counts report differences from stock, not the number of bytes written to a device. This is a table-state and restoration model only. It does not emulate the ZV-E10's native encoder, YC/SSYC data producer, input-buffer format, sensor cadence, or an H.264 bitstream. The next hard gates are the incoming request-object/caller mapping, native YC bit-depth and chroma producer, and target-specific ARM instruction replay. See [MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md](MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md) for the MPR depth path and its evidence limits.
