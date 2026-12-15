@@ -265,3 +265,9 @@ The RTOS YC metadata helper maps its source byte +0x36 to a binary 0/1 open-para
 ## Separate 1080p Cine422 companion-profile investigation
 
 The five native HD encoder rows 10–14 are now checked for their stock L4.2/L4.1 profile bytes and GOP fields. Their matching create-channel records 10–14 are 1920×1080 and have the expected stock signature. The AlphaPrism `CINE_NO_HD1080` builds update these five HD rows to level-specific 10-bit 4:2:2 companion profiles while keeping the separate 6K-to-1080p bypass disabled. This confirms a distinct HD profile family in the reference, but not an independently selectable or working 1080p Cine422 mode on the ZV-E10. A separate reference-only HD candidate is now in [NATIVE_1080_CANDIDATE_PROFILE_MAP.md](NATIVE_1080_CANDIDATE_PROFILE_MAP.md); the in-memory HD model was added but has not been executed in this session.
+
+## AVC request selector and start-segment path mapped
+
+The selector at VA `0x639FB080` now has a direct request-field map: it copies the 0x88-byte IMOLA open request to encoder-object+0x6E4 and compares the copied stream type, dimensions, recording-format ID, progressive flag, frame-rate enum, and quality enum against each AVC table row. The selected row pointer at object+0x7E0 is then consumed by `create_imola_enc_start_segment` at VA `0x639FA7C0`, which copies the chosen row's profile/GOP/control words into the encoder start segment.
+
+A static request-key model against the exact pinned 148-row table produces 17 unique cases: type-4 4K quality 11 selects rows 0/1/4, type-4 4K quality 12 selects rows 2/3/5, type-5 4K quality 11/12 selects rows 37–42, and type-4 1080p quality 13 selects rows 10–14. This verifies the selector key logic against the pinned data; it is not a live camera recording test and the public meaning of stream-type ID 5 remains unresolved. Details and reference fixture provenance are in [AVC_START_PARAM_SELECTION_TRACE.md](AVC_START_PARAM_SELECTION_TRACE.md).
