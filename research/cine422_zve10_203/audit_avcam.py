@@ -261,7 +261,7 @@ def main() -> int:
          "row progressive flag vs request+0x1c"),
         (0x4350F8, bytes.fromhex("55 f8 04 1c d4 f8 18 27 91 42"),
          "row quality enum vs request+0x34"),
-        (0x435104, bytes.fromhex("55 f8 10 2c f1 b2 3f ff"),
+        (0x435104, bytes.fromhex("55 f8 10 2c b2 f1 ff 3f"),
          "row recording-format ID/wildcard vs request+0x18")
     )
     for site, signature, label in request_compare_sites:
@@ -270,18 +270,18 @@ def main() -> int:
 
     # The selected AVC row is then copied into the encoder start segment.
     check_exact(blob, 0x4347C0,
-                bytes.fromhex("23 01 f8 84 30 8b f8 d5 37 88 26 00 46 28 "
-                              "f8 c4 60 8c f8 c4 30 90 f3 b0 f8 60"),
+                bytes.fromhex("01 23 84 f8 8b 30 d5 f8 88 37 00 26 28 46 "
+                              "c4 f8 8c 60 c4 f8 90 30 b0 f3 60 f8"),
                 "create_imola_enc_start_segment entry and selected-row setup")
     check_exact(blob, 0x4347E0,
-                bytes.fromhex("f8 d5 37 e0 2b 00 f0 00 83 ea 7f 1b f8 84 30 94"),
+                bytes.fromhex("d5 f8 e0 37 00 2b 00 f0 e5 83 1b 7f 84 f8 94 30"),
                 "start segment rejects null selection and copies profile byte")
     check_exact(blob, 0x4347F4,
-                bytes.fromhex("8b db f8 a4 30 98 f8 d5 37 e0 8c 1b f8 a4 30 9a"),
+                bytes.fromhex("db 8b a4 f8 98 30 d5 f8 e0 37 1b 8c a4 f8 9a 30"),
                 "start segment copies selected row M/N and IDR/SL fields")
     check_exact(blob, 0x43482C,
-                bytes.fromhex("f8 d5 37 e0 f8 93 30 23 f8 84 30 9d "
-                              "f8 d5 37 e0 f8 93 30 24 f8 84 30 9e"),
+                bytes.fromhex("d5 f8 e0 37 93 f8 23 30 84 f8 9d 30 "
+                              "d5 f8 e0 37 93 f8 24 30 84 f8 9e 30"),
                 "start segment copies additional profile controls")
     print("  selected AVC row +0x7e0 is consumed to build encoder start segment: PASS")
 
