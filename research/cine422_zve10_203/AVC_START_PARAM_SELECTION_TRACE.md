@@ -47,6 +47,79 @@ The first six checks are direct code comparisons, not field-name guesses. The `+
 
 **Important limitation:** this maps which state fields are read and what comparisons are made. It does not yet identify the upstream writer that populates all of `this+0x6F8/+0x6EE/+0x6EC/+0x704/+0x700/+0x718/+0x6FC`, or attach their numeric values to a named camera menu setting.
 
+
+
+## 2.1 The selector's state fields are a direct copy of the IMOLA request
+
+The earlier open question about how the selector fields are populated is now resolved at this boundary. At selector entry:
+
+- `r4 = r0` is the IMOLA encoder object.
+- `r8 = r1` retains the incoming open request pointer.
+- `r0 = r4 + 0x6E0 + 4 = r4 + 0x6E4`.
+- `r2 = 0x88`.
+- The routine calls the firmware's `memcpy(dst, src, size)` at `0x63AE83EC`.
+
+Therefore, request bytes are copied verbatim to encoder-object offset `+0x6E4` before row selection. The selector fields are not populated by the separate deep parameter builder at `0x63BCE7F0`; that was a different context and should not be conflated with this request-copy path.
+
+The six direct compare fields now map to exact incoming request fields:
+
+| AVC row field | Encoder object field | Copied request field | Meaning evidenced by the matching IMOLA test fixture |
+|---|---|---|---|
+| `+0x00` | `this+0x6F8` | request `+0x14` | stream-type ID |
+| `+0x04` | `this+0x6EC` | request `+0x08` | width (u16) |
+| `+0x06` | `this+0x6EE` | request `+0x0A` | height (u16) |
+| `+0x08` | `this+0x6FC` | request `+0x18` | recording-format ID; `0xFFFFFFFF` means wildcard |
+| `+0x0C` | `this+0x704` | request `+0x20` | frame-rate enum |
+| `+0x10` | `this+0x700` | request `+0x1C` | progressive flag |
+| `+0x14` | `this+0x718` | request `+0x34` | quality enum |
+
+This is an exact structural mapping: destination base `+0x6E4) plus each request offset equals the state field compared by the selector. The code also initializes `this+0x7E0/+0x7E4/+0x7E8` to zero before searching.
+
+## 2.2 A second routine copies the selected row into the encoder start segment
+
+After selection, `create_imola_enc_start_segment` begins at VA `0x639FA7C0` (file offset `0x004347C0`). It:
+
+1. Calls the same stream-type family helper and refuses to proceed if the current stream type is not accepted by this AVC-start path.
+2. Reads the selected row pointer from encoder object `+0x7E0` and rejects a null selection.
+3. Copies the selected row's profile/GOP/quality-control fields into the encoder start segment at output offsets `+0x94) onward.
+
+The first copied fields include:
+- row `+0x1C` → segment `+0x94` (profile ID byte);
+- row `+0x1E` → segment `+0x98` (M/N-related halfword);
+- row `+0x20` → segment `+0x9A` (IDR/short-length halfword portion);
+- row `+0x22..+0x2D` → segment `+0x9C..+0xA7` (profile/level/slice and associated fields);
+- row `+0x30) and packed row `+0x34/+0x38` values → segment `+0xA8/+0xAC`;
+- additional packed values from row `+0x3C/+0x40` and `+0x44/+0x48` → segment `+0xB0/+0xB4`.
+
+This confirms that the selected row is used to construct the encoder's start-parameter segment, not merely retained as a diagnostic pointer. The exact field labels beyond those confirmed by the existing upstream encoder tests are intentionally not guessed here.
+
+## 2.3 Known XAVC S request patterns and the type-5 4K family
+
+The matching ZV-E10 firmware test fixture in the upstream reverse-engineering repository constructs requests with the following common fields:
+- request `+0x14 = 4` (the fixture identifies this as XAVC S stream type);
+- request `+0x18 = -1` (any recording-format ID);
+- request `+0x1C = 0` (progressive);
+- width/height at `+0x08/+0x0A);
+- frame-rate enum at `+0x20`;
+- quality enum at `+0x34`.
+
+Its Sony-code Unicorn test defines the 1080p requests as rows 10–14 at frame-rate enum values 0, 1, 2, 3, and 5 with quality 13. It defines the 4K requests it exercises as rows 0, 1, and 4 at frame-rate enum values 2, 3, and 5 with quality 11. These values match the corresponding row fields in this pinned image. The test file is a reference fixture and was not executed locally in this session because Unicorn is not installed in the available Python runtime.
+
+The type-5 4K rows 37–42 duplicate the 4K raster/frame/quality combinations across stream-type ID 5 rather than ID 4:
+
+| Type-5 row | Width × height | Frame enum | Quality enum | Stock IDR/SL |
+|---:|---:|---:|---:|---:|
+| 37 | 3840×2160 | 2 | 11 | `0x08004650` |
+| 38 | 3840×2160 | 2 | 12 | `0x08004650` |
+| 39 | 3840×2160 | 3 | 11 | `0x08003840` |
+| 40 | 3840×2160 | 3 | 12 | `0x08003840` |
+| 41 | 3840×2160 | 5 | 11 | `0x08003840` |
+| 42 | 3840×2160 | 5 | 12 | `0x08003840` |
+
+Each has a unique static key match to create-channel records 37–42. The selector's stream-type field is copied from request `+0x14`, so row groups 0–5 and 37–42 are separated by the request's stream-type value. The numeric ID 5 is not yet mapped to a public Sony codec/menu label; do not call it XAVC HS, HEVC, or another named format without a separate enum/API proof. Keep rows 37–42 outside the Cine422 patch model until that public-mode meaning and its native producer path are recovered.
+
+Reference test source: `qn06142/zv-e10-re/mods/bitrate_boost/test_mod_v2_unicorn.py` at commit `dd362bbd514527d1148d330ee7ee811d00dfc469`. Its `AVCAM_SHA` matches the exact pinned image hash used by this branch. The fixture's local Unicorn execution remains to be repeated in this environment.
+
 ## 3. A second, reduced-key fallback scan uses the same table
 
 After the first pass reaches its sentinel, a second path handles the `fixed_start_param_avc` fallback.
