@@ -39,9 +39,9 @@ Each full record stores width/height at `+0x18/+0x1A` and the six-byte profile a
 - 4K profile-field address PA `0x03E8EFC0` is full record 0 + `0x1C`.
 - HD profile-field address PA `0x03E8F150` is full record 10 + `0x1C`.
 
-Rows 0–5 in the AVC table uniquely match full create-channel records 0–5 across all 168 records, using the six fields consumed by `config_create_ch_param`. All six records are 3840×2160. HD AVC rows 10–14 uniquely match create-channel records 10–14; records 6–9 are a separate 1080p profile family. The earlier claim that 4K record 5 had 1080p geometry was an offset error: it treated the profile-field address as a full-record base and read the next record's width/height.
+Rows 0–5 in the AVC table each have a unique static six-field content-key match to full create-channel records 0–5 across all 168 records. All six records are 3840×2160. HD AVC rows 10–14 likewise have unique static content-key matches to create-channel records 10–14; records 6–9 are a separate 1080p profile family. These are static field correlations, not proof that the runtime caller constructs the incoming `config_create_ch_param` object from those AVC rows. The caller/object-construction path remains open. The earlier claim that 4K record 5 had 1080p geometry was an offset error: it treated the profile-field address as a full-record base and read the next record's width/height.
 
-Hashes for the exact full-record regions and the field-by-field consumer map are documented in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md). The read-only validator now checks the LDR/ADD-PC target, consumer loop, dimensions, signatures, and unique mapping.
+Hashes for the exact full-record regions and the field-by-field consumer map are documented in [CREATE_CH_GEOMETRY_TRACE.md](CREATE_CH_GEOMETRY_TRACE.md). The read-only validator now checks the LDR/ADD-PC target, consumer loop, dimensions, signatures, and unique static content-key matches.
 
 ## 3. IMOLA input-format and stride sites
 
