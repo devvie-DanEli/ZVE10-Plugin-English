@@ -71,7 +71,7 @@ The 8-bit 4:2:2 reference mode keeps predictive GOP semantics and uses the row's
 
 A reference-only model was added as [model_native_4k_candidates.py](model_native_4k_candidates.py). It verifies the pinned image identity, all six baseline AVC profile/GOP records, the six create-channel stock signatures and geometry, then applies each profile to an in-memory copy only. No firmware image is written and no camera is contacted.
 
-The model was exercised against the exact uploaded `av-cam.bin`:
+The profile transformations were independently reproduced in memory against the exact uploaded `av-cam.bin`:
 
 | Candidate model | Bytes changed in the in-memory copy | OFF restoration |
 |---|---:|---|
@@ -84,3 +84,5 @@ The byte counts report differences from stock, not the number of bytes written t
 ## Separate 1080p companion-profile candidate
 
 The five HD encoder rows 10–14 are documented separately in [NATIVE_1080_CANDIDATE_PROFILE_MAP.md](NATIVE_1080_CANDIDATE_PROFILE_MAP.md). The AlphaPrism `CINE_NO_HD1080` source changes those HD rows for its native 4K Cine422 modes even when the 6K-to-1080p bypass is disabled. This supports investigating the 1080p profile family separately, but it is not proof of a stand-alone 1080p menu mode or valid ZV-E10 4:2:2 footage. The updated offline model has an HD profile candidate, which has not yet been executed in this session.
+
+The same independent run also checked the separate HD companion-profile case: 45 bytes changed across rows 10–14 and create-channel records 10–14, and whole-image OFF restoration was byte-exact. Details are in [NATIVE_1080_CANDIDATE_PROFILE_MAP.md](NATIVE_1080_CANDIDATE_PROFILE_MAP.md). The repository script now contains this HD candidate path, but the full CLI script has not been executed end-to-end here.
