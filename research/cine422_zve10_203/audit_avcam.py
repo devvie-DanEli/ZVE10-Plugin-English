@@ -291,9 +291,9 @@ def main() -> int:
                     bytes.fromhex("00 01 01 03 05 07"),
                     f"4K stock create_ch record {index}")
 
-        # config_create_ch_param compares these record fields to the
-        # selected AVC-derived parameter object. Prove the unique matching
-        # record across all 168 entries, rather than assuming array order.
+        # Static data correlation only: compare this AVC row's candidate
+        # six-field key with all 168 create_ch records. The runtime caller
+        # that populates config_create_ch_param's incoming object is still open.
         avc_key = (
             u32(blob, row_off + 0x00),
             u32(blob, row_off + 0x08),
@@ -317,7 +317,7 @@ def main() -> int:
                 matches.append(candidate_index)
         if matches != [index]:
             raise ValueError(
-                f"4K AVC row {index} does not uniquely map to create_ch record {index}: {matches}"
+                f"4K AVC row {index} key does not uniquely content-match create_ch record {index}: {matches}"
             )
 
     for index in range(5):
@@ -354,7 +354,7 @@ def main() -> int:
                 matches.append(candidate_index)
         if matches != [record_index]:
             raise ValueError(
-                f"HD AVC row {avc_row_index} does not uniquely map to create_ch record {record_index}: {matches}"
+                f"HD AVC row {avc_row_index} key does not uniquely content-match create_ch record {record_index}: {matches}"
             )
 
     row4_hash = hashlib.sha256(blob[row4_off:row4_off + 6 * ROW_STRIDE]).hexdigest()
@@ -384,8 +384,8 @@ def main() -> int:
           f"records=0..5 count=6 stride={CH_STRIDE:#x}")
     print(f"  stock_profile_each=64 33 01 00 05 07 avc_sha256={row4_hash} PASS")
     print(f"  stock_create_ch_full_records_sha256={ch4_hash} signatures_sha256={ch4_signature_hash} PASS")
-    print("  AVC rows 0..5 uniquely map to create_ch records 0..5 across the 168-entry table: PASS")
-    print(f"  HD AVC rows 10..14 uniquely map to create_ch records 10..14 full_sha256={chhd_hash}: PASS")
+    print("  AVC rows 0..5 have unique static six-field key matches in create_ch records 0..5: PASS")
+    print(f"  HD AVC rows 10..14 have unique static key matches in create_ch records 10..14 full_sha256={chhd_hash}: PASS")
     expected_mn = (
         0x000F0003, 0x000C0003, 0x000F0003,
         0x000C0003, 0x000C0003, 0x000C0003,
