@@ -21,6 +21,10 @@ The target's AVC row table starts at PA `0x03E8A620`, stride `0x64`. Rows 10–1
 
 Every one has raster word `0x04380780` (1920×1080), quality 13. Row 10 confirms the encoder has a native 1080p59.94 record. It does **not** prove that the sensor/YC path feeding it is 6K oversampled at 59.94p.
 
+The stock profile bytes decode to the same level split used by the AlphaPrism HD reference: rows 10–11 are L4.2 (`64 2A 01 00 05 07`), and rows 12–14 are L4.1 (`64 29 01 00 05 07`). Their stock M/N and IDR/SL words also match the reference's five HD-row baseline values exactly. The current audit checks these bytes and GOP words independently.
+
+This establishes a useful second encoder profile family for native 1080p. It does **not** establish which user-facing recording modes select rows 10–14, nor that replacing their profile bytes alone yields 4:2:2 input samples or a valid recorded stream. The separate candidate and remaining requirements are documented in [NATIVE_1080_CANDIDATE_PROFILE_MAP.md](NATIVE_1080_CANDIDATE_PROFILE_MAP.md).
+
 ## 2. create_ch table consumer — verified
 
 The full `config_create_ch_param` table starts at PA `0x03E8EFA4` (file offset `0x008C8FA4`), with 168 records at stride `0x28`.
