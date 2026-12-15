@@ -320,6 +320,15 @@ def main() -> int:
                 f"4K AVC row {index} key does not uniquely content-match create_ch record {index}: {matches}"
             )
 
+    hd_stock_profiles = (
+        bytes.fromhex("64 2A 01 00 05 07"),
+        bytes.fromhex("64 2A 01 00 05 07"),
+        bytes.fromhex("64 29 01 00 05 07"),
+        bytes.fromhex("64 29 01 00 05 07"),
+        bytes.fromhex("64 29 01 00 05 07"),
+    )
+    hd_stock_mn = (0x001E0003, 0x00180003, 0x000F0003, 0x000C0003, 0x000C0003)
+    hd_stock_idr = (0x0400003C, 0x04000030, 0x0400001E, 0x04000018, 0x04000018)
     for index in range(5):
         avc_row_index = 10 + index
         row_off = row4_off + avc_row_index * ROW_STRIDE
@@ -327,10 +336,19 @@ def main() -> int:
         record_off = table_off + record_index * CH_STRIDE
         if u32(row_off + 4) != 0x04380780:
             raise ValueError(f"HD AVC row {avc_row_index} raster is not 1920x1080")
+        check_exact(blob, row_off + 0x25, hd_stock_profiles[index],
+                    f"HD stock AVC profile row {avc_row_index}")
+        if u32(blob, row_off + 0x1C) != hd_stock_mn[index]:
+            raise ValueError(f"HD AVC row {avc_row_index} stock M/N mismatch")
+        if u32(blob, row_off + 0x20) != hd_stock_idr[index]:
+            raise ValueError(f"HD AVC row {avc_row_index} stock IDR/SL mismatch")
         if u32(record_off + CH_GEOMETRY_OFFSET) != 0x04380780:
             raise ValueError(f"HD create_ch record {record_index} raster is not 1920x1080")
-        if blob[record_off + CH_PROFILE_OFFSET:record_off + CH_PROFILE_OFFSET + 6] != bytes.fromhex("00 01 01 03 05 07"):
-            raise ValueError(f"HD create_ch record {record_index} profile mismatch")
+        check_exact(
+            blob, record_off + CH_PROFILE_OFFSET,
+            bytes.fromhex("00 01 01 03 05 07"),
+            f"HD stock create_ch profile record {record_index}"
+        )
         avc_key = (
             u32(blob, row_off + 0x00),
             u32(blob, row_off + 0x08),
@@ -356,6 +374,9 @@ def main() -> int:
             raise ValueError(
                 f"HD AVC row {avc_row_index} key does not uniquely content-match create_ch record {record_index}: {matches}"
             )
+
+    print("  HD rows 10..14 stock L4.2/L4.1 profile bytes, M/N, and IDR/SL arrays: PASS")
+    print("  HD rows 10..14 are checked independently from the 6K->1080p bypass path.")
 
     row4_hash = hashlib.sha256(blob[row4_off:row4_off + 6 * ROW_STRIDE]).hexdigest()
     ch4_hash = hashlib.sha256(blob[table_off:table_off + 6 * CH_STRIDE]).hexdigest()
