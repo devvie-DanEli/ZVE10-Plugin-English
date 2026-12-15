@@ -54,9 +54,9 @@ The 8-bit 4:2:2 reference mode keeps predictive GOP semantics and uses the row's
 ## What must be resolved before any patch
 
 1. Trace the caller that populates `config_create_ch_param`'s incoming parameter object from the selected AVC mode; the table base, record layout, consumer, and static field-key correlations are verified, but direct runtime pairing is not.
-2. Establish whether native 4K 4:2:2 uses the stock compressed 4K input/YC path. Do not apply the existing 4.9K-to-1080p VFX, APL0, IMOLA width, or chroma changes to this native 4K mode by assumption.
-3. Recover the exact target-specific encoder field semantics and verify profile selection, bit depth, chroma order, GOP, and 4K bitrate constraints.
-4. Build an offline target-locked instruction replay for mode transitions and byte-exact OFF restoration.
+2. Recover the public meaning and menu caller for stream-type ID 5 (the second 4K family at rows 37–42); keep it separate from the reference-targeted type-4 rows 0–5. Then establish whether native 4K 4:2:2 uses the stock compressed 4K input/YC path. Do not apply the existing 4.9K-to-1080p VFX, APL0, IMOLA width, or chroma changes to native 4K by assumption.
+3. Recover the native YC producer's actual sample precision, chroma sampling, and buffer layout, then verify target-specific encoder profile selection, bit depth, chroma order, GOP, and 4K bitrate constraints.
+4. Build an offline target-locked instruction replay for request selection, encoder start-segment construction, candidate profile transitions, and byte-exact OFF restoration.
 5. Only after these checks pass should a separate hardware-test plan be prepared.
 
 ## References
