@@ -80,3 +80,7 @@ The model was exercised against the exact uploaded `av-cam.bin`:
 | 4K 8-bit 4:2:2 | 24 | Byte-exact PASS |
 
 The byte counts report differences from stock, not the number of bytes written to a device. This is a table-state and restoration model only. It does not emulate the ZV-E10's native encoder, YC/SSYC data producer, input-buffer format, sensor cadence, or an H.264 bitstream. The next hard gates are the incoming request-object/caller mapping, native YC bit-depth and chroma producer, and target-specific ARM instruction replay. See [MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md](MPR_RECORD_DEPTH_AND_YC_INPUT_LIMITS.md) for the MPR depth path and its evidence limits.
+
+## Separate 1080p companion-profile candidate
+
+The five HD encoder rows 10–14 are documented separately in [NATIVE_1080_CANDIDATE_PROFILE_MAP.md](NATIVE_1080_CANDIDATE_PROFILE_MAP.md). The AlphaPrism `CINE_NO_HD1080` source changes those HD rows for its native 4K Cine422 modes even when the 6K-to-1080p bypass is disabled. This supports investigating the 1080p profile family separately, but it is not proof of a stand-alone 1080p menu mode or valid ZV-E10 4:2:2 footage. The updated offline model has an HD profile candidate, which has not yet been executed in this session.
