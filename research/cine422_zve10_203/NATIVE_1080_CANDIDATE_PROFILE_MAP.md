@@ -49,9 +49,13 @@ The shared [model_native_4k_candidates.py](model_native_4k_candidates.py) now in
 - Leaves target bitrate, peak bitrate, and CPB fields stock.
 - Restores only the fields changed by this candidate and checks for byte-for-byte whole-image recovery.
 
-This model is a reference-table simulation. The updated HD path has been added to the script but has **not yet been executed against the local firmware image in this session**. It does not emulate the native encoder, ISP/YC input, output bit depth, chroma sampling, or the final bitstream.
+This model is a reference-table simulation. An independent in-memory cross-check against the exact local firmware image changed 45 bytes across AVC rows 10–14 and create-channel records 10–14, then restored those fields to recover the full image byte-for-byte. The repository CLI model was updated for this case, but the complete script has not been executed end-to-end in this session. Neither the cross-check nor the script emulates the native encoder, ISP/YC input, output bit depth, chroma sampling, or final bitstream.
 
-## 5. Remaining requirements
+## 5. Offline cross-check result
+
+The exact pinned image passed the HD stock baseline checks for all five profile bytes, M/N values, IDR/SL words, create-channel dimensions, and stock signatures. The separate 10-bit 4:2:2 companion candidate altered 45 bytes in an in-memory copy; restoring only the approved profile-field ranges returned the entire 17,289,388-byte image to the stock SHA-256. No binary or modified firmware file was written.
+
+## 6. Remaining requirements
 
 1. Trace the runtime caller that maps the selected movie recording mode to AVC rows 10–14 and populates the create-channel request.
 2. Determine whether the stock ZV-E10 1080p YC producer provides the format expected by the 10-bit 4:2:2 encoder candidate.
