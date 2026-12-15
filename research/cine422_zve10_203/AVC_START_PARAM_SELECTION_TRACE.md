@@ -116,9 +116,23 @@ The type-5 4K rows 37–42 duplicate the 4K raster/frame/quality combinations ac
 | 41 | 3840×2160 | 5 | 11 | `0x08003840` |
 | 42 | 3840×2160 | 5 | 12 | `0x08003840` |
 
-Each has a unique static key match to create-channel records 37–42. The selector's stream-type field is copied from request `+0x14`, so row groups 0–5 and 37–42 are separated by the request's stream-type value. The numeric ID 5 is not yet mapped to a public Sony codec/menu label; do not call it XAVC HS, HEVC, or another named format without a separate enum/API proof. Keep rows 37–42 outside the Cine422 patch model until that public-mode meaning and its native producer path are recovered.
+Each has a unique static key match to create-channel records 37–42. The selector's stream-type field is copied from request `+0x14`, so row groups 0–5 and 37–42 are separated by the request's stream-type value. The RTOS then checks the stream type with three separate helpers at VA `0x63DAA89A` (AVC), `0x63DAA8CC` (HEVC), and `0x63DAA882` (MPEG-2). In the exact target image, stream type ID 5 takes an explicit success branch in the AVC helper and returns false through the HEVC and MPEG-2 helpers. This establishes that type 5 belongs to the RTOS AVC-accepted family; it is **not** evidence that it is HEVC/XAVC-HS.
+
+The exact user-facing Sony format/container label for stream type 5 remains unresolved, as does which movie-menu setting emits it. Keep rows 37–42 outside the Cine422 patch model until the user-facing mode and its native producer path are recovered.
 
 Reference test source: `qn06142/zv-e10-re/mods/bitrate_boost/test_mod_v2_unicorn.py` at commit `dd362bbd514527d1148d330ee7ee811d00dfc469`. Its `AVCAM_SHA` matches the exact pinned image hash used by this branch. The fixture's local Unicorn execution remains to be repeated in this environment.
+
+
+
+### 2.4 Stream-type class guards distinguish AVC from HEVC/MPEG-2
+
+The RTOS classifier functions are checked against the pinned image by the validator. The upstream emulator fixture also identifies these addresses as the AVC, HEVC, and MPEG-2 guards. Their exact behavior for request stream-type ID 5 is:
+
+- AVC guard at `0x63DAA89A`: explicit `cmp r0,#5; beq success` path, returns 1.
+- HEVC guard at `0x63DAA8CC`: type 5 reaches the arithmetic default path and returns 0.
+- MPEG-2 guard at `0x63DAA882`: type 5 reaches the arithmetic default path and returns 0.
+
+Both the AVC selector and the encoder start-segment routine call the AVC guard. This narrows the second 4K family to the RTOS AVC-class path. It does not identify a Sony UI/menu name or prove a particular codec profile/container.
 
 ## 3. A second, reduced-key fallback scan uses the same table
 
