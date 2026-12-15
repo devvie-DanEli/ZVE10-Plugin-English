@@ -66,7 +66,7 @@ The full record's geometry is at `+0x18`, **before** the six-byte profile at `+0
 
 Records 6–9 are also 1920×1080, but carry the separate signature `00 01 01 02 01 07`.
 
-## AVC-row to create_ch-record mapping
+## Static AVC-row / create_ch-record field correlation
 
 The six native 4K AVC rows match the first six full create-channel records by a six-field key. Across all 168 create-channel records, each AVC row's key has exactly one match, and it is the same index:
 
@@ -144,6 +144,6 @@ The read-only validator and candidate dry-run model have been corrected to use t
 
 ## What this does and does not prove
 
-**Now verified:** the ZV-E10 consumer's table base, 0x28-byte stride, 168-entry scan, geometry field location, stock signatures, and unique native 4K AVC-row to create-channel-record mapping.
+**Now verified:** the ZV-E10 consumer's table base, 0x28-byte stride, 168-entry scan, geometry/profile field locations, stock signatures, and unique static field-key correlations between AVC rows and create-channel records. The actual caller that populates the consumer's incoming request object remains untraced.
 
 **Still unverified:** whether the reference-derived 4:2:2 profile bytes configure the ZV-E10's encoder and YC producer correctly, whether the resulting samples are natively 8-bit or 10-bit, and whether recordings are valid and stable. These remain the hard gates before a deployable mod or camera test.
