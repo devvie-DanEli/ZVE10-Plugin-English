@@ -257,8 +257,8 @@ def main() -> int:
                 bytes.fromhex("58 f2 2a 16 d1 d7"),
                 "AVC fallback scan sentinel loop")
     check_exact(blob, 0x435236,
-                bytes.fromhex("f8 d4 16 f8 8a 42 d1 23 18 f2 "
-                              "88 d1 f8 b4 26 ee 91 42 d1 1d"),
+                bytes.fromhex("d4 f8 f8 16 8a 42 23 d1 f2 18 "
+                              "d1 88 b4 f8 ee 26 91 42 1d d1"),
                 "AVC fallback scan reduced type/frame selector")
     check_exact(blob, 0x435280, bytes.fromhex("f8 c4 57 e0"),
                 "AVC fallback selected-row pointer store at +0x7e0")
