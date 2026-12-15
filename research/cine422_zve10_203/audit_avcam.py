@@ -238,6 +238,103 @@ def main() -> int:
     print("  selected AVC row pointer is retained in encoder state +0x7e0: PASS")
     print("  Source values populating state selector fields remain a separate trace requirement.")
 
+    # create_imola_enc_start_param first copies the entire 0x88-byte
+    # IMOLA open request to encoder-object+0x6e4. The fields compared above
+    # therefore come directly from request bytes, not a separate hidden
+    # selector-state writer.
+    check_exact(
+        blob, avc_selector_entry,
+        bytes.fromhex("2d e9 f0 43 04 46 00 f5 dc 60 89 b0 "
+                      "88 22 04 30 00 26 88 46 ed f0 aa e9"),
+        "AVC selector request copy: this+0x6e4 <- request[0:0x88]"
+    )
+    request_compare_sites = (
+        (0x4350BE, bytes.fromhex("d4 f8 f8 16 8a 42 40 f0 81 80"),
+         "row type vs request+0x14 stream type"),
+        (0x4350C8, bytes.fromhex("35 f8 12 1c b4 f8 ee 26 91 42"),
+         "row height vs request+0x0a"),
+        (0x4350D4, bytes.fromhex("35 f8 14 1c b4 f8 ec 26 91 42"),
+         "row width vs request+0x08"),
+        (0x4350E0, bytes.fromhex("55 f8 0c 1c d4 f8 04 27 91 42"),
+         "row frame enum vs request+0x20"),
+        (0x4350EC, bytes.fromhex("55 f8 08 1c d4 f8 00 27 91 42"),
+         "row progressive flag vs request+0x1c"),
+        (0x4350F8, bytes.fromhex("55 f8 04 1c d4 f8 18 27 91 42"),
+         "row quality enum vs request+0x34"),
+        (0x435104, bytes.fromhex("55 f8 10 2c f1 b2 3f ff"),
+         "row recording-format ID/wildcard vs request+0x18")
+    )
+    for site, signature, label in request_compare_sites:
+        check_exact(blob, site, signature, label)
+    print("  selector input mapping: stream type, width, height, rec-format ID, progressive, frame enum, quality: PASS")
+
+    # The selected AVC row is then copied into the encoder start segment.
+    check_exact(blob, 0x4347C0,
+                bytes.fromhex("23 01 f8 84 30 8b f8 d5 37 88 26 00 46 28 "
+                              "f8 c4 60 8c f8 c4 30 90 f3 b0 f8 60"),
+                "create_imola_enc_start_segment entry and selected-row setup")
+    check_exact(blob, 0x4347E0,
+                bytes.fromhex("f8 d5 37 e0 2b 00 f0 00 83 ea 7f 1b f8 84 30 94"),
+                "start segment rejects null selection and copies profile byte")
+    check_exact(blob, 0x4347F4,
+                bytes.fromhex("8b db f8 a4 30 98 f8 d5 37 e0 8c 1b f8 a4 30 9a"),
+                "start segment copies selected row M/N and IDR/SL fields")
+    check_exact(blob, 0x43482C,
+                bytes.fromhex("f8 d5 37 e0 f8 93 30 23 f8 84 30 9d "
+                              "f8 d5 37 e0 f8 93 30 24 f8 84 30 9e"),
+                "start segment copies additional profile controls")
+    print("  selected AVC row +0x7e0 is consumed to build encoder start segment: PASS")
+
+    # Reproduce the selector's exact primary row-key comparisons against
+    # the copied request fields for known 4K and HD request combinations.
+    # This is a static comparison model, not execution of the full firmware.
+    def selector_key_matches(stream_type, width, height, rec_format, progressive, frame, quality):
+        matches = []
+        for row_index in range(148):
+            row = avc_table_off + row_index * ROW_STRIDE
+            row_type = u32(blob, row + 0x00)
+            row_width, row_height = struct.unpack_from("<HH", blob, row + 0x04)
+            row_rec_format = u32(blob, row + 0x08)
+            row_frame = u32(blob, row + 0x0C)
+            row_progressive = u32(blob, row + 0x10)
+            row_quality = u32(blob, row + 0x14)
+            if (row_type == stream_type and row_width == width and row_height == height
+                    and (row_rec_format == 0xFFFFFFFF or row_rec_format == (rec_format & 0xFFFFFFFF))
+                    and row_frame == frame and row_progressive == progressive and row_quality == quality):
+                matches.append(row_index)
+        return matches
+
+    expected_request_rows = (
+        (4, 3840, 2160, -1, 0, 2, 11, 0),
+        (4, 3840, 2160, -1, 0, 3, 11, 1),
+        (4, 3840, 2160, -1, 0, 5, 11, 4),
+        (4, 3840, 2160, -1, 0, 2, 12, 2),
+        (4, 3840, 2160, -1, 0, 3, 12, 3),
+        (4, 3840, 2160, -1, 0, 5, 12, 5),
+        (5, 3840, 2160, -1, 0, 2, 11, 37),
+        (5, 3840, 2160, -1, 0, 3, 11, 39),
+        (5, 3840, 2160, -1, 0, 5, 11, 41),
+        (5, 3840, 2160, -1, 0, 2, 12, 38),
+        (5, 3840, 2160, -1, 0, 3, 12, 40),
+        (5, 3840, 2160, -1, 0, 5, 12, 42),
+        (4, 1920, 1080, -1, 0, 0, 13, 10),
+        (4, 1920, 1080, -1, 0, 1, 13, 11),
+        (4, 1920, 1080, -1, 0, 2, 13, 12),
+        (4, 1920, 1080, -1, 0, 3, 13, 13),
+        (4, 1920, 1080, -1, 0, 5, 13, 14),
+    )
+    for stream_type, width, height, rec_format, progressive, frame, quality, expected_row in expected_request_rows:
+        found = selector_key_matches(
+            stream_type, width, height, rec_format, progressive, frame, quality
+        )
+        if found != [expected_row]:
+            raise ValueError(
+                f"selector request (type={stream_type}, {width}x{height}, frame={frame}, "
+                f"quality={quality}) expected row {expected_row}, found {found}"
+            )
+    print("  request-key model: 4K type-4 quality 11/12, type-5 quality 11/12, HD type-4 quality 13: 17 unique matches PASS")
+    print("  Type-5 is recorded as stream-type ID 5 only; its public format/menu label remains unresolved.")
+
     # The selector has a second, reduced-key fallback pass over the same
     # 148-row AVC table. It matches type (+0x00) and one u16 (+0x06), then
     # persists the selected row pointer into this+0x7e0.
