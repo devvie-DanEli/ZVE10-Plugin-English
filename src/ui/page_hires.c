@@ -359,6 +359,13 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
 
     /* HD profile rows are only verified through 30p; 60p is coverage-only. */
     if (fps == 2u) {
+        zvp_shoot_state_t shoot = {0};
+        zvp_bridge_read_shoot_state(&shoot);
+        if (!shoot.valid || shoot.recording || shoot.playback || shoot.camera_menu) {
+            zvp_logf("[opengate60] selection refused: camera state is not idle");
+            zvp_ui_refresh(&rt->ui);
+            return;
+        }
         int hrc = zvp_hires_set_mode(&rt->hires, ZVP_HIRES_MODE_OFF);
         if (hrc != 0) {
             zvp_ui_refresh(&rt->ui);
