@@ -1,0 +1,74 @@
+name: OpenGate 60p Build & Regression Tests
+
+on:
+  push:
+    branches:
+      - fix/opengate-60p-mode
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Initialize LVGL
+        run: git submodule update --init --depth 1 third_party/lvgl
+
+      - name: Install ARM soft-float toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabi \
+            g++-arm-linux-gnueabi \
+            cmake \
+            ninja-build \
+            python3-pyelftools
+
+      - name: Run host regression tests
+        run: |
+          cmake -G Ninja -B build-host \
+            -DZVP_BUILD_HOST_TESTS=ON \
+            -DZVP_PROFILE=FULL \
+            -DZVP_LANG_EN=ON
+          cmake --build build-host -j"$(nproc)"
+          ctest --test-dir build-host --output-on-failure
+
+      - name: Cross-compile English ARM plugin
+        run: |
+          cmake -G Ninja -B build-arm \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/zve10_arm_soft.cmake \
+            -DZVP_PROFILE=FULL \
+            -DZVP_LANG_EN=ON
+          cmake --build build-arm --target zve10plugin -j"$(nproc)"
+
+      - name: Verify camera ABI
+        run: python3 tools/verify_elf_abi.py build-arm/libzve10plugin.so
+
+      - name: Package plugin
+        run: |
+          mkdir -p dist
+          cp build-arm/libzve10plugin.so dist/libzve10plugin-60p-en.so
+          (cd dist && sha256sum libzve10plugin-60p-en.so > SHA256SUMS.txt)
+          {
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Profile: FULL"
+            echo "Language: English"
+            echo "Change: OpenGate 60p coverage-only option"
+          } > dist/build-manifest.txt
+
+      - name: Upload tested plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: zve10-opengate-60p-en
+          path: |
+            dist/libzve10plugin-60p-en.so
+            dist/SHA256SUMS.txt
+            dist/build-manifest.txt
+          retention-days: 30
