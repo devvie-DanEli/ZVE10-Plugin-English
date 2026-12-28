@@ -4936,6 +4936,9 @@ static void test_opengate_32_modes_and_guards(void)
     assert(zvp_opengate_sanitize_mode(4u) == ZVP_OPENGATE_MODE_OG32_24P);
     assert(zvp_opengate_sanitize_mode(5u) == ZVP_OPENGATE_MODE_OG32_30P);
     assert(zvp_opengate_sanitize_mode(6u) == ZVP_OPENGATE_MODE_OG32_60P);
+    assert(zvp_opengate_60p_pref_enabled(6u, ZVP_OPENGATE_60P_PREFS_MAGIC));
+    assert(!zvp_opengate_60p_pref_enabled(6u, 0u));
+    assert(!zvp_opengate_60p_pref_enabled(5u, ZVP_OPENGATE_60P_PREFS_MAGIC));
     assert(zvp_opengate_sanitize_mode(7u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(255u) == ZVP_OPENGATE_MODE_OFF);
 
