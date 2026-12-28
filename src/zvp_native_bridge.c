@@ -1031,6 +1031,11 @@ static bool movie_already_at_spec(zvp_movie_spec_t spec, bool is_mr)
 
 int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
 {
+    if (spec == ZVP_MOVIE_SPEC_KEEP_CURRENT) {
+        /* 60p uses the OpenGate readout path only; do not rewrite movie Backup keys. */
+        zvp_logf("[movie_sync] keep current native recording preset");
+        return 0;
+    }
     if (spec == ZVP_MOVIE_SPEC_STOCK) {
         return zvp_bridge_restore_movie_rec_snapshot();
     }
