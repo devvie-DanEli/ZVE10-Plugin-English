@@ -359,6 +359,11 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
 
     /* HD profile rows are only verified through 30p; 60p is coverage-only. */
     if (fps == 2u) {
+        if (rt->movie_boot_recovery_pending) {
+            zvp_logf("[opengate60] selection refused: movie preset recovery is still pending");
+            zvp_ui_refresh(&rt->ui);
+            return;
+        }
         zvp_shoot_state_t shoot = {0};
         zvp_bridge_read_shoot_state(&shoot);
         if (!shoot.valid || shoot.recording || shoot.playback || shoot.camera_menu) {
