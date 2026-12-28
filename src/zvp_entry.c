@@ -1910,6 +1910,31 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
 static bool is_playback_open_fast(void);
 static bool is_native_ui_open_fast(void);
 
+/*
+ * Read-only SD/PrFILE diagnostics for cameras where the kernel sees mmca10p1
+ * but Fsys_GetMountDrives() does not report the expected SD bit.
+ * Do not relax the boot gate here: collect drive capacity and directory
+ * visibility first so the physical SD drive mapping can be established.
+ */
+static void log_fsys_drive_probe(uint32_t drives)
+{
+    uint32_t free_a_mb = 0u;
+    uint32_t free_b_mb = 0u;
+    int free_a_rc = zvp_hal_fsys_get_free_mb_drv('A', &free_a_mb);
+    int free_b_rc = zvp_hal_fsys_get_free_mb_drv('B', &free_b_mb);
+
+    int a_clip = zvp_hal_file_exists("A:/PRIVATE/M4ROOT/CLIP");
+    int b_clip = zvp_hal_file_exists("B:/PRIVATE/M4ROOT/CLIP");
+    int a_dcim = zvp_hal_file_exists("A:/DCIM");
+    int b_dcim = zvp_hal_file_exists("B:/DCIM");
+
+    zvp_logf("[fsys_probe] drives=0x%x A_free(rc=%d,mb=%u) B_free(rc=%d,mb=%u) "
+             "A_CLIP=%d B_CLIP=%d A_DCIM=%d B_DCIM=%d",
+             (unsigned)drives, free_a_rc, (unsigned)free_a_mb,
+             free_b_rc, (unsigned)free_b_mb,
+             a_clip, b_clip, a_dcim, b_dcim);
+}
+
 /* 仅在 UI 主线程执行非阻塞开机卡控门禁评估，严禁 usleep 卡死系统 */
 static void ensure_boot_evaluated_ui_thread(uint64_t now)
 {
