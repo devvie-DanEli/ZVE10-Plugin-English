@@ -345,6 +345,7 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
 {
     if (!rt || (uint32_t)target_hd >= ZVP_HIRES_MODE_COUNT) return;
     zvp_hires_mode_t prev_hr = rt->hires.mode;
+    zvp_opengate_mode_t prev_og = rt->opengate.mode;
     zvp_opengate_mode_t og_target;
     if (fps == 0u) {
         og_target = ZVP_OPENGATE_MODE_OG32_24P;
@@ -367,6 +368,17 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         if (rt->opengate.mode != ZVP_OPENGATE_MODE_OFF &&
             zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF) != 0) {
             (void)zvp_hires_set_mode(&rt->hires, prev_hr);
+            zvp_ui_refresh(&rt->ui);
+            return;
+        }
+        /* Discard only stale preset recovery metadata; keep the current native camera preset. */
+        int src_rc = zvp_bridge_discard_movie_rec_snapshot();
+        if (src_rc != 0) {
+            if (prev_og != ZVP_OPENGATE_MODE_OFF) {
+                (void)zvp_opengate_set_mode(&rt->opengate, prev_og);
+            }
+            (void)zvp_hires_set_mode(&rt->hires, prev_hr);
+            zvp_logf("[opengate60] cannot retire stale movie snapshot rc=%d; selection cancelled", src_rc);
             zvp_ui_refresh(&rt->ui);
             return;
         }
