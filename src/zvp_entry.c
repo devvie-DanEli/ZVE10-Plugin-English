@@ -792,7 +792,10 @@ void zvp_runtime_save_prefs(void)
 #endif
 #if ZVP_FEAT_HIRES
     cfg.hires_mode = (uint8_t)g_rt.hires.mode;
-    cfg.opengate_mode = (uint8_t)g_rt.opengate.mode;
+    /* 60p is deliberately not auto-restored after reboot; user re-enables it in Video mode. */
+    cfg.opengate_mode = g_rt.opengate_60p_requested
+                            ? (uint8_t)ZVP_OPENGATE_MODE_OFF
+                            : (uint8_t)g_rt.opengate.mode;
     cfg.hires_reserved[0] = g_rt.hires_trial_armed ? ZVP_HIRES_TRIAL_FLAG_PENDING : 0u;
     cfg.hires_reserved[1] = 0u;
 #endif
@@ -1564,7 +1567,8 @@ static void load_prefs_and_apply(void)
         bool want_hires = (cfg.hires_mode > (uint8_t)ZVP_HIRES_MODE_OFF &&
                            cfg.hires_mode < (uint8_t)ZVP_HIRES_MODE_COUNT);
         zvp_opengate_mode_t og_mode = zvp_opengate_sanitize_mode(cfg.opengate_mode);
-        bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF);
+        bool skip_og60_restore = (og_mode == ZVP_OPENGATE_MODE_OG32_60P);
+        bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF && !skip_og60_restore);
         if (want_hires || want_og) {
             /* 写入硬件位点前先将试运行标志 fsync 落盘，防止硬复位进入死循环 (Issue #47) */
             g_rt.hires_trial_armed = true;
@@ -1580,7 +1584,12 @@ static void load_prefs_and_apply(void)
             zvp_logf("[hires] restore prefs -> mode=%u rc=%d msg=%s",
                      (unsigned)cfg.hires_mode, hrc, g_rt.hires.status_msg);
         }
-        if (want_og) {
+        if (skip_og60_restore) {
+            g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+            cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
+            need_resave_prefs = true;
+            zvp_logf("[opengate] skip 60p boot restore: session-only mode; re-enable in Video mode");
+        } else if (want_og) {
             int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
             zvp_logf("[opengate] restore prefs -> mode=%u rc=%d msg=%s",
                      (unsigned)og_mode, ogrc, g_rt.opengate.status_msg);
@@ -2756,6 +2765,10 @@ static void runtime_on_animate_at(uint64_t now)
         zvp_runtime_handle_action_mask(tick_act);
     }
 
+#if ZVP_FEAT_HIRES
+    runtime_step_opengate_60p(now);
+#endif
+
 #if ZVP_FEAT_ZOOM_LEVER
     /* Submit the dial before background work and logging can delay this frame. */
     bool dial_redraw = false;
@@ -3061,6 +3074,53 @@ static bool runtime_needs_fast_tick(const zvp_runtime_t *rt, uint64_t now)
     }
     return false;
 }
+
+#if ZVP_FEAT_HIRES
+/* 60p OpenGate touches the live movie readout path only. Suspend it in still mode,
+ * then restore it once the camera has fully entered movie mode. It is not auto-restored
+ * after reboot; the user explicitly re-enables it from the OpenGate selector. */
+static void runtime_step_opengate_60p(uint64_t now)
+{
+    const zvp_opengate_mode_t mode60 = ZVP_OPENGATE_MODE_OG32_60P;
+    if (!g_rt.opengate_60p_requested && g_rt.opengate.mode != mode60) {
+        return;
+    }
+    if (g_rt.opengate_60p_last_poll_ms != 0u &&
+        now >= g_rt.opengate_60p_last_poll_ms &&
+        (now - g_rt.opengate_60p_last_poll_ms) < 80u) {
+        return;
+    }
+    g_rt.opengate_60p_last_poll_ms = now;
+    if (zvp_runtime_is_power_quiescing()) {
+        return;
+    }
+
+    zvp_shoot_state_t ss = {0};
+    zvp_bridge_read_shoot_state(&ss);
+    if (!ss.valid || ss.recording || ss.playback || ss.camera_menu) {
+        return;
+    }
+
+    if (!ss.movie_mode) {
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            zvp_logf("[opengate60] still-mode suspend rc=%d", rc);
+        }
+        return;
+    }
+
+    if (g_rt.opengate_60p_requested && g_rt.opengate.mode != mode60) {
+        int rc = zvp_opengate_set_mode(&g_rt.opengate, mode60);
+        if (rc == 0) {
+            g_rt.movie_sync_rc = zvp_bridge_sync_movie_rec_preset(ZVP_MOVIE_SPEC_KEEP_CURRENT);
+        }
+        zvp_logf("[opengate60] movie-mode resume rc=%d", rc);
+    } else if (!g_rt.opengate_60p_requested && g_rt.opengate.mode == mode60) {
+        (void)zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+        zvp_logf("[opengate60] request cleared; restored stock sites");
+    }
+}
+#endif
 
 void zvp_runtime_ui_frame_tick(void)
 {
