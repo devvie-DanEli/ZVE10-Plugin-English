@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - fix/opengate-60p-mode
+  pull_request:
+    branches:
+      - fix/sd-card-detection-probe
   workflow_dispatch:
 
 permissions:
