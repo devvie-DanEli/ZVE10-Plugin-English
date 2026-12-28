@@ -117,6 +117,8 @@ int zvp_bridge_init_platform(zvp_wifi5g_platform_ops_t *out_wifi_ops,
 int zvp_bridge_init_hires_ops(zvp_hires_platform_ops_t *out_ops);
 int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec);
 int zvp_bridge_restore_movie_rec_snapshot(void);
+/* Forget a stale plugin preset snapshot without changing current camera recording settings. */
+int zvp_bridge_discard_movie_rec_snapshot(void);
 /* 开机自愈：存在未还原的持久化录像 Backup 快照时立即回滚。返回 1=已回滚, 0=无需处理, <0=失败 */
 int zvp_bridge_movie_rec_recover_boot(void);
 int zvp_bridge_init_opengate_ops(zvp_opengate_platform_ops_t *out_ops);
