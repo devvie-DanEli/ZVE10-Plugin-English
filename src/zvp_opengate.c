@@ -163,7 +163,8 @@ static bool opengate_is_valid_mode(zvp_opengate_mode_t mode)
 {
     return mode == ZVP_OPENGATE_MODE_OFF ||
            mode == ZVP_OPENGATE_MODE_OG32_24P ||
-           mode == ZVP_OPENGATE_MODE_OG32_30P;
+           mode == ZVP_OPENGATE_MODE_OG32_30P ||
+           mode == ZVP_OPENGATE_MODE_OG32_60P;
 }
 
 static bool opengate_group_active(zvp_opengate_group_t grp, zvp_opengate_mode_t mode)
@@ -180,6 +181,11 @@ static bool opengate_group_active(zvp_opengate_group_t grp, zvp_opengate_mode_t 
                grp == ZVP_OPENGATE_GRP_SYNCRC32 ||
                grp == ZVP_OPENGATE_GRP_LCD_DESQ ||
                grp == ZVP_OPENGATE_GRP_SPS_SAR32;
+    case ZVP_OPENGATE_MODE_OG32_60P:
+        /* 60p coverage only: no 24p timing or unverified 24/30p SPS metadata patch. */
+        return grp == ZVP_OPENGATE_GRP_MODE10 ||
+               grp == ZVP_OPENGATE_GRP_SYNCRC32 ||
+               grp == ZVP_OPENGATE_GRP_LCD_DESQ;
     case ZVP_OPENGATE_MODE_OFF:
     default:
         return false;
@@ -531,6 +537,16 @@ int zvp_opengate_set_mode(zvp_opengate_ctx_t *ctx, zvp_opengate_mode_t mode)
     } else if (mode == ZVP_OPENGATE_MODE_OG32_30P) {
         snprintf(ctx->status_msg, sizeof(ctx->status_msg),
                  ZVP_TR("OpenGate 3:2 25/30p 已启用 (改写 %u 位点)", "OpenGate 3:2 25/30p ON (%u sites)", "Bật OpenGate 3:2 25/30p (%u vị trí)", "OpenGate 3:2 25/30p 有効 (%u箇所)", "เปิด OpenGate 3:2 25/30p (%u จุด)", "OpenGate 3:2 25/30p ON (%u titik)", "OpenGate 3:2 25/30p 已啟用 (改寫 %u 位點)"),
+                 (unsigned)written);
+    } else if (mode == ZVP_OPENGATE_MODE_OG32_60P) {
+        snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                 ZVP_TR("OpenGate 3:2 60p 覆盖已启用 (保留原生帧率与流元数据，改写 %u 位点)",
+                        "OpenGate 3:2 60p coverage ON (native 60p preset/stream metadata kept; %u sites)",
+                        "OpenGate 3:2 60p coverage ON (%u vị trí)",
+                        "OpenGate 3:2 60p coverage ON (%u箇所)",
+                        "OpenGate 3:2 60p coverage ON (%u จุด)",
+                        "OpenGate 3:2 60p coverage ON (%u titik)",
+                        "OpenGate 3:2 60p 覆蓋已啟用 (保留原生幀率與串流中繼資料，改寫 %u 位點)"),
                  (unsigned)written);
     } else {
         snprintf(ctx->status_msg, sizeof(ctx->status_msg),
