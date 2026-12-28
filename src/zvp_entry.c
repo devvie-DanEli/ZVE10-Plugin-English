@@ -2025,11 +2025,13 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
      * 本会话不再自动套用 hires/opengate，避免以插件值覆盖真实原厂快照。 */
     {
         int movie_rc = zvp_bridge_movie_rec_recover_boot();
+        g_rt.movie_boot_recovery_pending = (movie_rc < 0);
+        g_rt.movie_boot_recovery_retry_after_ms = 0u;
         if (movie_rc > 0) {
             s_movie_boot_recovered = true;
-            zvp_logf("[movie_sync] boot recovery done: hires/opengate forced OFF for this session");
+            zvp_logf("[movie_sync] boot recovery done: hires/opengate deferred until runtime is stable");
         } else if (movie_rc < 0) {
-            zvp_logf("[movie_sync] boot recovery pending rc=%d", movie_rc);
+            zvp_logf("[movie_sync] boot recovery pending rc=%d; OpenGate 60p activation will wait", movie_rc);
         }
     }
 #endif
