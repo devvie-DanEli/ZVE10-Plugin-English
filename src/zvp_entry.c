@@ -3143,6 +3143,25 @@ static void runtime_step_opengate_60p(uint64_t now)
         return;
     }
 
+    /* A prior dirty 24/30p preset snapshot must be fully recovered before 60p can apply. */
+    if (g_rt.movie_boot_recovery_pending) {
+        if (ss.recording || ss.playback || ss.camera_menu ||
+            (g_rt.movie_boot_recovery_retry_after_ms != 0u &&
+             now < g_rt.movie_boot_recovery_retry_after_ms)) {
+            return;
+        }
+        int rrc = zvp_bridge_movie_rec_recover_boot();
+        if (rrc < 0) {
+            g_rt.movie_boot_recovery_retry_after_ms = now + 2000u;
+            g_rt.opengate_60p_movie_ready_since_ms = 0u;
+            zvp_logf("[movie_sync] deferred boot recovery retry rc=%d", rrc);
+            return;
+        }
+        g_rt.movie_boot_recovery_pending = false;
+        g_rt.movie_boot_recovery_retry_after_ms = 0u;
+        zvp_logf("[movie_sync] deferred boot recovery completed rc=%d", rrc);
+    }
+
     /* Photo takes priority over menu/recording flags: restore stock immediately. */
     if (!ss.movie_mode) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
