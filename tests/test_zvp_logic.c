@@ -4517,6 +4517,7 @@ static void test_hires_49k_oversample_and_guards(void)
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_HD_8B_420_100M, ZVP_OPENGATE_MODE_BINNING_30P) == ZVP_MOVIE_SPEC_HD_30P);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_BINNING_24P) == ZVP_MOVIE_SPEC_HD_24P);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_BINNING_30P) == ZVP_MOVIE_SPEC_HD_30P);
+    assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_BINNING_60P) == ZVP_MOVIE_SPEC_KEEP_CURRENT);
     /* 已移除的旧版 1/2/3 值不再覆盖录制规格 */
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, 1u) == ZVP_MOVIE_SPEC_STOCK);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, 2u) == ZVP_MOVIE_SPEC_STOCK);
@@ -4927,14 +4928,15 @@ static void test_opengate_32_modes_and_guards(void)
     zvp_opengate_init(&ctx, &ops);
     assert(!zvp_opengate_is_enabled(&ctx));
 
-    /* 1. 旧配置 1/2/3 与越界值自动归零回归测试（仅保留 0 / 4 / 5 布局兼容） */
+    /* 1. 旧配置 1/2/3 与越界值自动归零；0 / 4 / 5 / 6 为有效模式 */
     assert(zvp_opengate_sanitize_mode(0u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(1u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(2u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(3u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(4u) == ZVP_OPENGATE_MODE_OG32_24P);
     assert(zvp_opengate_sanitize_mode(5u) == ZVP_OPENGATE_MODE_OG32_30P);
-    assert(zvp_opengate_sanitize_mode(6u) == ZVP_OPENGATE_MODE_OFF);
+    assert(zvp_opengate_sanitize_mode(6u) == ZVP_OPENGATE_MODE_OG32_60P);
+    assert(zvp_opengate_sanitize_mode(7u) == ZVP_OPENGATE_MODE_OFF);
     assert(zvp_opengate_sanitize_mode(255u) == ZVP_OPENGATE_MODE_OFF);
 
     /* 已废弃的 1/2/3 与非法枚举值必须在写入前直接拒绝 */
@@ -4982,7 +4984,22 @@ static void test_opengate_32_modes_and_guards(void)
         assert(memcmp(g_mock_og.site_buf[i], exp, sites[i].len) == 0);
     }
 
-    /* 6. 写失败精确回滚至前一个有效状态 (OpenGate 3:2 25/30p) */
+    /* 6. 60p uses only the coverage path; keep 24p timing and 24/30p SPS metadata stock. */
+    assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_60P) == 0);
+    assert(ctx.mode == ZVP_OPENGATE_MODE_OG32_60P);
+    assert(ctx.last_written == 6u);
+    for (uint32_t i = 0u; i < cnt; i++) {
+        bool active = (sites[i].group == ZVP_OPENGATE_GRP_MODE10 ||
+                       sites[i].group == ZVP_OPENGATE_GRP_SYNCRC32 ||
+                       sites[i].group == ZVP_OPENGATE_GRP_LCD_DESQ);
+        const uint8_t *exp = active ? sites[i].patched : sites[i].stock;
+        assert(memcmp(g_mock_og.site_buf[i], exp, sites[i].len) == 0);
+    }
+    /* Switching back to 30p restores only the six 24/30p SPS metadata sites. */
+    assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_30P) == 0);
+    assert(ctx.last_written == 6u);
+
+    /* 7. 写失败精确回滚至前一个有效状态 (OpenGate 3:2 25/30p) */
     g_mock_og.fail_write_site = 14; /* 位于 Group C (TIMING24P: 13..16) */
     assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_24P) < 0);
     assert(ctx.last_err == ZVP_OPENGATE_ERR_WRITE_ROLLED);
@@ -5015,6 +5032,8 @@ static void test_opengate_32_modes_and_guards(void)
     /* 8. libmpr.so tkhd 3:2 DAR (1920x1080 -> 1920x1280) 钩子与纯逻辑判定测试 */
     assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OFF, 0u,
                                                  ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
+    assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_60P, 0u,
+                                                  ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_30P, 0u,
                                                 ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_24P, 1u,
@@ -5098,6 +5117,7 @@ static void test_opengate_32_modes_and_guards(void)
     assert(!zvp_hires_trial_should_downgrade(0u, ZVP_HIRES_MODE_HD_8B_420_100M, ZVP_OPENGATE_MODE_OG32_30P));
     assert(!zvp_hires_trial_should_downgrade(ZVP_HIRES_TRIAL_FLAG_PENDING, ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_OFF));
     assert(zvp_hires_trial_should_downgrade(ZVP_HIRES_TRIAL_FLAG_PENDING, ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_OG32_30P));
+    assert(zvp_hires_trial_should_downgrade(ZVP_HIRES_TRIAL_FLAG_PENDING, ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_OG32_60P));
     assert(zvp_hires_trial_should_downgrade(ZVP_HIRES_TRIAL_FLAG_PENDING, ZVP_HIRES_MODE_49K_150M, ZVP_OPENGATE_MODE_OFF));
 }
 #endif /* ZVP_FEAT_HIRES */
