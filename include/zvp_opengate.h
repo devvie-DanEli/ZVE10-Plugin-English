@@ -73,6 +73,9 @@ extern "C" {
 #define ZVP_OPENGATE_FP16_1080          0x04380000u
 #define ZVP_OPENGATE_FP16_1280          0x05000000u
 
+/* Persisted in the existing hires_reserved[1] byte; no prefs file size/version change. */
+#define ZVP_OPENGATE_60P_PREFS_MAGIC     0x60u
+
 typedef enum zvp_opengate_mode {
     ZVP_OPENGATE_MODE_OFF = 0,          /* 关闭 (原厂 16:9) */
     /* 保留 1..3 空槽以保持 zvp_prefs.bin 历史枚举值 0 / 4 / 5 布局兼容 */
@@ -194,6 +197,12 @@ static inline zvp_opengate_mode_t zvp_opengate_sanitize_mode(uint8_t raw_mode)
         return (zvp_opengate_mode_t)raw_mode;
     }
     return ZVP_OPENGATE_MODE_OFF;
+}
+
+static inline bool zvp_opengate_60p_pref_enabled(uint8_t raw_mode, uint8_t raw_tag)
+{
+    return raw_mode == (uint8_t)ZVP_OPENGATE_MODE_OG32_60P &&
+           raw_tag == ZVP_OPENGATE_60P_PREFS_MAGIC;
 }
 
 static inline bool zvp_opengate_is_enabled(const zvp_opengate_ctx_t *ctx)
