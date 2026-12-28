@@ -1548,16 +1548,20 @@ static void load_prefs_and_apply(void)
 #endif
 #if ZVP_FEAT_HIRES
     if (s_movie_boot_recovered) {
-        /* A recovery event is fail-safe: leave all imaging patches OFF and clear 60p opt-in. */
+        /* A dirty 24/30p movie snapshot is restored first. Preserve a clean 60p opt-in,
+         * but never retry it automatically if the previous 60p trial was still pending. */
+        bool safe_og60 = zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1]) &&
+                         cfg.hires_reserved[0] != ZVP_HIRES_TRIAL_FLAG_PENDING;
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
-        g_rt.opengate_60p_requested = false;
         g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+        g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
+        g_rt.opengate_60p_requested = safe_og60;
         if (zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1])) {
             need_resave_prefs = true;
         }
-        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u ignored)",
-                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode);
+        zvp_logf("[hires] boot movie-snapshot recovery: 60p opt-in %s",
+                 safe_og60 ? "kept; deferred until stable Video standby" : "cleared by pending-trial safety guard");
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7 &&
                zvp_hires_trial_should_downgrade(cfg.hires_reserved[0],
                                                 cfg.hires_mode,
@@ -1867,10 +1871,11 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
         if (has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
             (cfg.hires_mode != (uint8_t)ZVP_HIRES_MODE_OFF ||
              cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
-             cfg.hires_reserved[0] != 0u)) {
+             cfg.hires_reserved[0] != 0u || cfg.hires_reserved[1] != 0u)) {
             cfg.hires_mode = (uint8_t)ZVP_HIRES_MODE_OFF;
             cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
             cfg.hires_reserved[0] = 0u;
+            cfg.hires_reserved[1] = 0u;
             need_rewrite = true;
         }
 #endif
