@@ -3131,6 +3131,13 @@ static void runtime_step_opengate_60p(uint64_t now)
     zvp_bridge_read_shoot_state(&ss);
     if (!ss.valid) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            zvp_logf("[opengate60] camera state unknown; suspend to stock rc=%d", rc);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                zvp_runtime_clear_hires_trial("opengate60_state_unknown");
+            }
+        }
         return;
     }
 
