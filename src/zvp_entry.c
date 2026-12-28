@@ -1967,6 +1967,9 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
     g_rt.gate_status = st;
 
     if (st != ZVP_GATE_ALLOW) {
+        if (st == ZVP_GATE_DISABLED_NO_CARD) {
+            log_fsys_drive_probe(cur_drives);
+        }
         g_rt.plugin_active = false;
         zvp_bridge_stop_ticker(&g_rt.bridge);
         rollback_state_on_gate_block(st, &wops);
