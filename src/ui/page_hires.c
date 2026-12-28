@@ -200,7 +200,8 @@ static bool hires_unpack_mode(zvp_hires_mode_t mode,
 
 static bool hires_binning_active(const zvp_runtime_t *rt)
 {
-    return rt && (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_24P ||
+    return rt && (rt->opengate_60p_requested ||
+                  rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_24P ||
                   rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_30P ||
                   rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P);
 }
@@ -270,7 +271,8 @@ static void sync_picker_from_rt(const zvp_runtime_t *rt)
     bool unpacked = hires_unpack_mode(rt->hires.mode, &r, &d, &f, &rt_i);
     if (hires_binning_active(rt)) {
         s_img.pick_res = 2u;
-        s_img.pick_fps = (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_24P) ? 0u :
+        s_img.pick_fps = rt->opengate_60p_requested ? 2u :
+                         (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_24P) ? 0u :
                          (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_30P) ? 1u : 2u;
         if (unpacked && r == 2u) {
             s_img.pick_depth = d;
@@ -302,6 +304,7 @@ static void trigger_hires_disable_all(zvp_runtime_t *rt, const char *src)
     if (hires_binning_active(rt)) {
         zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
     }
+    rt->opengate_60p_requested = false;
     ui_sync_camera_movie_spec(rt);
     rt->hires_trial_armed = false;
     rt->hires_trial_armed_ms = 0u;
@@ -317,6 +320,7 @@ static void trigger_hires_select_mode(zvp_runtime_t *rt, zvp_hires_mode_t mode, 
     if (hires_binning_active(rt)) {
         (void)zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
     }
+    rt->opengate_60p_requested = false;
     int rc = zvp_hires_set_mode(&rt->hires, mode);
     if (rc == 0) {
         ui_sync_camera_movie_spec(rt);
@@ -360,6 +364,7 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         zvp_ui_refresh(&rt->ui);
         return;
     }
+    rt->opengate_60p_requested = (fps == 2u);
     ui_sync_camera_movie_spec(rt);
     zvp_runtime_arm_hires_trial(zvp_monotonic_ms());
     zvp_logf("[opengate] select(%s) -> og=%u hires=%u tkhd_hook=%d", src ? src : "?",
@@ -716,7 +721,9 @@ static void on_hires_badge_clicked(lv_event_t *e)
     bool is_off = (rt->hires.mode == ZVP_HIRES_MODE_OFF) && !bin_on;
     if (!is_off) {
         s_img.last_hires_mode = rt->hires.mode;
-        s_img.last_og_mode = rt->opengate.mode;
+        s_img.last_og_mode = rt->opengate_60p_requested
+                                 ? ZVP_OPENGATE_MODE_BINNING_60P
+                                 : rt->opengate.mode;
         trigger_hires_disable_all(rt, "bento_badge");
         return;
     }
@@ -1935,7 +1942,12 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     if (is_off) {
         snprintf(hr_sum, sizeof(hr_sum), "%s", ZVP_TR("原厂 4K / 1080p 直出", "Stock 4K / 1080p", "4K / 1080p gốc", "純正 4K / 1080p 出力", "เดิม 4K / 1080p", "4K / 1080p Bawaan", "原廠 4K / 1080p 直出"));
     } else if (bin_on) {
-        if (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P) {
+        if (rt->opengate_60p_requested) {
+            snprintf(hr_sum, sizeof(hr_sum), "OpenGate 3:2 60p · %s",
+                     (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P)
+                         ? "Native camera format"
+                         : "Paused in Photo mode");
+        } else if (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P) {
             snprintf(hr_sum, sizeof(hr_sum), "OpenGate 3:2 60p · Native camera format");
         } else {
             const char *fps_s = (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_24P) ? "24p" : "30p";
@@ -1954,7 +1966,9 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     }
     if (!is_off) {
         s_img.last_hires_mode = rt->hires.mode;
-        s_img.last_og_mode = rt->opengate.mode;
+        s_img.last_og_mode = rt->opengate_60p_requested
+                                 ? ZVP_OPENGATE_MODE_BINNING_60P
+                                 : rt->opengate.mode;
     }
     zvp_ui_set_label_if_changed(s_img.lbl_hires_desc, hr_sum);
     zvp_ui_set_m1_card_active(s_img.card_hires, !is_off);
@@ -2335,13 +2349,20 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                 "Đang dùng cấu hình gốc.",
                                 "現在は純正仕様です。上の4.9KまたはOpenGateで変更できます。",
                                 "ใช้ค่าเดิมอยู่ เลือก 4.9K หรือ OpenGate ด้านบน", "Spek video bawaan aktif. Pilih 4.9K atau OpenGate di atas untuk atur.", "當前為原廠預設規格。選擇上方 4.9K 超採或 OpenGate 可解鎖高規格選項。"));
-            } else if (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P) {
+            } else if (rt->opengate_60p_requested) {
                 snprintf(st, sizeof(st), "%s · %s",
                          hr_sum,
-                         ZVP_TR("沿用相机原生 60p 录制参数", "Native camera 60p settings are preserved",
-                                "Giữ nguyên cấu hình 60p gốc", "カメラ純正の60p設定を維持",
-                                "คงค่าบันทึก 60p เดิมของกล้อง", "Pengaturan 60p bawaan kamera dipertahankan",
-                                "沿用相機原生 60p 錄影參數"));
+                         (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P)
+                             ? ZVP_TR("沿用相机原生 60p 录制参数", "Native camera 60p settings are preserved",
+                                      "Giữ nguyên cấu hình 60p gốc", "カメラ純正の60p設定を維持",
+                                      "คงค่าบันทึก 60p เดิมของกล้อง", "Pengaturan 60p bawaan kamera dipertahankan",
+                                      "沿用相機原生 60p 錄影參數")
+                             : ZVP_TR("照片模式暂时停用，切回视频自动恢复", "Paused in Photo mode; resumes in Video mode",
+                                      "Tạm dừng ở chế độ ảnh; trở lại Video sẽ bật lại",
+                                      "静止画モードでは一時停止、動画に戻ると再開",
+                                      "หยุดชั่วคราวในโหมดภาพนิ่งและกลับมาทำงานในวิดีโอ",
+                                      "Jeda di mode Foto; aktif lagi di mode Video",
+                                      "照片模式暫時停用，切回影片自動恢復"));
             } else {
                 const char *pb = (s_img.pick_fmt == 1u)
                     ? ZVP_TR("支持机内回放", "In-cam playback OK", "Xem trên máy OK", "カメラ内再生可", "ดูในกล้องได้", "Putar di kamera OK", "支援機內重播")
