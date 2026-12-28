@@ -5033,6 +5033,8 @@ static void test_opengate_32_modes_and_guards(void)
     assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OFF, 0u,
                                                  ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_60P, 0u,
+                                                 ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
+    assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_60P, 0u,
                                                   ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_30P, 0u,
                                                 ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
