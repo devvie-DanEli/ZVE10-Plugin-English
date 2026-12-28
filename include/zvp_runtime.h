@@ -483,9 +483,11 @@ typedef struct zvp_runtime {
 #if ZVP_FEAT_HIRES
     zvp_hires_ctx_t hires;
     zvp_opengate_ctx_t opengate;
-    /* 60p is session-only: suspend in still mode and reapply in movie mode. */
+    /* Persistent 60p opt-in; hardware patch is deferred until Video standby is stable. */
     bool opengate_60p_requested;
     uint64_t opengate_60p_last_poll_ms;
+    uint64_t opengate_60p_movie_ready_since_ms;
+    uint64_t opengate_60p_retry_after_ms;
     int32_t movie_sync_rc;
     /* 高采 / OpenGate 试运行熔断标志：写入高风险位点前落盘，稳定 10s 或正常关机后清除 (Issue #47) */
     bool     hires_trial_armed;
