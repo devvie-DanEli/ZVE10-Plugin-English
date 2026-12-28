@@ -3096,9 +3096,11 @@ static bool runtime_needs_fast_tick(const zvp_runtime_t *rt, uint64_t now)
 }
 
 #if ZVP_FEAT_HIRES
-/* 60p OpenGate touches the live movie readout path only. Suspend it in still mode,
- * then restore it once the camera has fully entered movie mode. It is not auto-restored
- * after reboot; the user explicitly re-enables it from the OpenGate selector. */
+/* Persistent 60p is an opt-in only. Never write the readout patch during early boot:
+ * wait for a stable, idle Video view; remove it immediately when the camera enters Photo. */
+#define ZVP_OPENGATE_60P_STABLE_VIDEO_MS 2000u
+#define ZVP_OPENGATE_60P_RETRY_MS        5000u
+
 static void runtime_step_opengate_60p(uint64_t now)
 {
     const zvp_opengate_mode_t mode60 = ZVP_OPENGATE_MODE_OG32_60P;
@@ -3112,32 +3114,85 @@ static void runtime_step_opengate_60p(uint64_t now)
     }
     g_rt.opengate_60p_last_poll_ms = now;
     if (zvp_runtime_is_power_quiescing()) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
         return;
     }
 
     zvp_shoot_state_t ss = {0};
     zvp_bridge_read_shoot_state(&ss);
-    if (!ss.valid || ss.recording || ss.playback || ss.camera_menu) {
+    if (!ss.valid) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
         return;
     }
 
+    /* Photo takes priority over menu/recording flags: restore stock immediately. */
     if (!ss.movie_mode) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
         if (g_rt.opengate.mode == mode60) {
             int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
-            zvp_logf("[opengate60] still-mode suspend rc=%d", rc);
+            zvp_logf("[opengate60] Photo-mode suspend rc=%d", rc);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                /* Patch is now stock again; retain the user's 60p preference without a pending trial. */
+                zvp_runtime_clear_hires_trial("opengate60_photo_suspend");
+            }
         }
         return;
     }
 
-    if (g_rt.opengate_60p_requested && g_rt.opengate.mode != mode60) {
-        int rc = zvp_opengate_set_mode(&g_rt.opengate, mode60);
-        if (rc == 0) {
-            g_rt.movie_sync_rc = zvp_bridge_sync_movie_rec_preset(ZVP_MOVIE_SPEC_KEEP_CURRENT);
+    /* Do not activate while recording, reviewing, in a camera menu, or inside plugin UI. */
+    if (ss.recording || ss.playback || ss.camera_menu ||
+        g_rt.input.menu_visible || g_rt.input.lut_drawer_open) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        return;
+    }
+
+    if (!g_rt.opengate_60p_requested) {
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                zvp_runtime_clear_hires_trial("opengate60_request_cleared");
+            }
+            zvp_logf("[opengate60] request cleared; stock restore rc=%d", rc);
         }
-        zvp_logf("[opengate60] movie-mode resume rc=%d", rc);
-    } else if (!g_rt.opengate_60p_requested && g_rt.opengate.mode == mode60) {
-        (void)zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
-        zvp_logf("[opengate60] request cleared; restored stock sites");
+        return;
+    }
+
+    if (g_rt.opengate.mode == mode60) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
+        return;
+    }
+    if (g_rt.opengate_60p_retry_after_ms != 0u) {
+        if (now < g_rt.opengate_60p_retry_after_ms) {
+            return;
+        }
+        g_rt.opengate_60p_retry_after_ms = 0u;
+    }
+
+    if (g_rt.opengate_60p_movie_ready_since_ms == 0u) {
+        g_rt.opengate_60p_movie_ready_since_ms = now;
+        return;
+    }
+    if (now < g_rt.opengate_60p_movie_ready_since_ms ||
+        (now - g_rt.opengate_60p_movie_ready_since_ms) < ZVP_OPENGATE_60P_STABLE_VIDEO_MS) {
+        return;
+    }
+
+    /* Persist a one-boot crash fuse before touching the readout path. */
+    zvp_runtime_arm_hires_trial(now);
+    int rc = zvp_opengate_set_mode(&g_rt.opengate, mode60);
+    if (rc == 0) {
+        g_rt.movie_sync_rc = zvp_bridge_sync_movie_rec_preset(ZVP_MOVIE_SPEC_KEEP_CURRENT);
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
+        zvp_logf("[opengate60] activated after stable Video standby");
+    } else {
+        zvp_runtime_clear_hires_trial("opengate60_apply_failed");
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = now + ZVP_OPENGATE_60P_RETRY_MS;
+        zvp_logf("[opengate60] activation failed rc=%d; retry in %ums",
+                 rc, (unsigned)ZVP_OPENGATE_60P_RETRY_MS);
     }
 }
 #endif
