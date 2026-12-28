@@ -1177,6 +1177,30 @@ int zvp_bridge_restore_movie_rec_snapshot(void)
     return last_err;
 }
 
+int zvp_bridge_discard_movie_rec_snapshot(void)
+{
+    int lrc = movie_snap_load_persisted();
+    if (lrc != 0 && lrc != -ENOENT && lrc != -EINVAL) {
+        zvp_logf("[movie_sync] cannot inspect old snapshot rc=%d; keep it", lrc);
+        return lrc;
+    }
+
+    /* 60p is intentionally native-preset mode: forget stale 24/30p recovery data,
+     * but do not write any Sony Backup keys or change the current camera format. */
+    int rc = zvp_hal_remove_file(ZVP_MOVIE_SNAP_PATH);
+    if (rc == 0) {
+        rc = zvp_hal_remove_file(ZVP_MOVIE_SNAP_PATH ".tmp");
+    }
+    if (rc != 0) {
+        zvp_logf("[movie_sync] discard stale snapshot failed rc=%d", rc);
+        return rc;
+    }
+    memset(&s_movie_snap, 0, sizeof(s_movie_snap));
+    s_movie_snap_loaded = false;
+    zvp_logf("[movie_sync] discarded stale preset snapshot; native camera settings unchanged");
+    return 0;
+}
+
 int zvp_bridge_movie_rec_recover_boot(void)
 {
     int lrc = movie_snap_load_persisted();
