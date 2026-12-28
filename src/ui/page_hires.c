@@ -260,7 +260,10 @@ static bool hires_rate_supported(uint8_t res, uint8_t r)
 static void ui_sync_camera_movie_spec(zvp_runtime_t *rt)
 {
     if (!rt) return;
-    zvp_movie_spec_t want = zvp_hires_required_movie_spec((uint8_t)rt->hires.mode, (uint8_t)rt->opengate.mode);
+    zvp_movie_spec_t want = rt->opengate_60p_requested
+                                ? ZVP_MOVIE_SPEC_KEEP_CURRENT
+                                : zvp_hires_required_movie_spec((uint8_t)rt->hires.mode,
+                                                                (uint8_t)rt->opengate.mode);
     rt->movie_sync_rc = zvp_bridge_sync_movie_rec_preset(want);
 }
 
@@ -352,9 +355,38 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
     } else {
         return;
     }
+
     /* HD profile rows are only verified through 30p; 60p is coverage-only. */
-    zvp_hires_mode_t target_hires = (fps == 2u) ? ZVP_HIRES_MODE_OFF : target_hd;
-    int hrc = zvp_hires_set_mode(&rt->hires, target_hires);
+    if (fps == 2u) {
+        int hrc = zvp_hires_set_mode(&rt->hires, ZVP_HIRES_MODE_OFF);
+        if (hrc != 0) {
+            zvp_ui_refresh(&rt->ui);
+            return;
+        }
+        /* Do not leave the old 24/30p readout patch active while queuing 60p. */
+        if (rt->opengate.mode != ZVP_OPENGATE_MODE_OFF &&
+            zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF) != 0) {
+            (void)zvp_hires_set_mode(&rt->hires, prev_hr);
+            zvp_ui_refresh(&rt->ui);
+            return;
+        }
+        rt->opengate_60p_requested = true;
+        rt->opengate_60p_movie_ready_since_ms = 0u;
+        rt->opengate_60p_retry_after_ms = 0u;
+        rt->opengate_60p_last_poll_ms = 0u;
+        ui_sync_camera_movie_spec(rt);
+        if (rt->hires_trial_armed) {
+            /* A previously active 24/30p mode is now safely back at stock. */
+            zvp_runtime_clear_hires_trial("queue_opengate_60p");
+        } else {
+            zvp_runtime_save_prefs();
+        }
+        zvp_logf("[opengate60] selected; saved preference, waiting for stable Video standby");
+        zvp_ui_refresh(&rt->ui);
+        return;
+    }
+
+    int hrc = zvp_hires_set_mode(&rt->hires, target_hd);
     if (hrc != 0) {
         zvp_ui_refresh(&rt->ui);
         return;
@@ -364,7 +396,9 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         zvp_ui_refresh(&rt->ui);
         return;
     }
-    rt->opengate_60p_requested = (fps == 2u);
+    rt->opengate_60p_requested = false;
+    rt->opengate_60p_movie_ready_since_ms = 0u;
+    rt->opengate_60p_retry_after_ms = 0u;
     ui_sync_camera_movie_spec(rt);
     zvp_runtime_arm_hires_trial(zvp_monotonic_ms());
     zvp_logf("[opengate] select(%s) -> og=%u hires=%u tkhd_hook=%d", src ? src : "?",
