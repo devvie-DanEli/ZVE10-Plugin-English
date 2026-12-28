@@ -2665,6 +2665,10 @@ static void drain_keylog(void)
     }
 }
 
+#if ZVP_FEAT_HIRES
+static void runtime_step_opengate_60p(uint64_t now);
+#endif
+
 static void runtime_on_animate_at(uint64_t now)
 {
     if (!g_rt.plugin_active) {
