@@ -1992,7 +1992,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             snprintf(hr_sum, sizeof(hr_sum), "OpenGate 3:2 60p · %s",
                      (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P)
                          ? "Native camera format"
-                         : "Paused in Photo mode");
+                         : "Waiting for stable Video standby");
         } else if (rt->opengate.mode == ZVP_OPENGATE_MODE_BINNING_60P) {
             snprintf(hr_sum, sizeof(hr_sum), "OpenGate 3:2 60p · Native camera format");
         } else {
@@ -2403,7 +2403,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                       "Giữ nguyên cấu hình 60p gốc", "カメラ純正の60p設定を維持",
                                       "คงค่าบันทึก 60p เดิมของกล้อง", "Pengaturan 60p bawaan kamera dipertahankan",
                                       "沿用相機原生 60p 錄影參數")
-                             : ZVP_TR("照片模式暂时停用，切回视频自动恢复", "Paused in Photo mode; resumes in Video mode",
+                             : ZVP_TR("等待视频取景稳定后启用", "Waiting for stable Video standby",
                                       "Tạm dừng ở chế độ ảnh; trở lại Video sẽ bật lại",
                                       "静止画モードでは一時停止、動画に戻ると再開",
                                       "หยุดชั่วคราวในโหมดภาพนิ่งและกลับมาทำงานในวิดีโอ",
