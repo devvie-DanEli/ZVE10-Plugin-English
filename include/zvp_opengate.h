@@ -37,7 +37,7 @@ extern "C" {
  * SOFTWARE.
  *
  * 经过 ZV-E10 2.03 实机硬件寄存器 + RTMD 元数据验证的 Mode 10 真 3:2 OpenGate 路线（路线 A）：
- *   - OpenGate 3:2 24p / 25·30p (ZVP_OPENGATE_MODE_OG32_24P / 30P)：
+ *   - OpenGate 3:2 24p / 25·30p / 60p (60p 仅启用覆盖路径，不改写未验证的流元数据)：
  *     1) SEL24/25/30 -> Mode 10 (0x44, 1996×1332 12-bit 3×3 硬件合并，果冻 11.45ms)；
  *     2) SyncRCCalc tbb[0] (0x0394DE4E: 0x130A -> 0x1304)：解除 16:9 纵向裁切 (y=309 -> y=0)，
  *        实测 RTMD 有效采集区 5983×3989 (精确 3:2)，不触碰 CamCore 0x44 Group D 彻底根除 #47 硬复位；
@@ -78,10 +78,12 @@ typedef enum zvp_opengate_mode {
     /* 保留 1..3 空槽以保持 zvp_prefs.bin 历史枚举值 0 / 4 / 5 布局兼容 */
     ZVP_OPENGATE_MODE_OG32_24P = 4,     /* 3:2 OpenGate 24p (Mode 10 + SyncRCCalc 3:2 + LCD 反挤压 + V=2425) */
     ZVP_OPENGATE_MODE_OG32_30P = 5,     /* 3:2 OpenGate 25/30p (Mode 10 + SyncRCCalc 3:2 + LCD 反挤压) */
-    ZVP_OPENGATE_MODE_COUNT = 6,
+    ZVP_OPENGATE_MODE_OG32_60P = 6,     /* 3:2 60p coverage path; keep native 60p preset, omit unverified timing/SAR patches */
+    ZVP_OPENGATE_MODE_COUNT = 7,
     /* 兼容旧符号别名 */
     ZVP_OPENGATE_MODE_BINNING_24P = ZVP_OPENGATE_MODE_OG32_24P,
-    ZVP_OPENGATE_MODE_BINNING_30P = ZVP_OPENGATE_MODE_OG32_30P
+    ZVP_OPENGATE_MODE_BINNING_30P = ZVP_OPENGATE_MODE_OG32_30P,
+    ZVP_OPENGATE_MODE_BINNING_60P = ZVP_OPENGATE_MODE_OG32_60P
 } zvp_opengate_mode_t;
 
 typedef enum zvp_opengate_group {
@@ -187,7 +189,8 @@ int zvp_opengate_shutdown(zvp_opengate_ctx_t *ctx);
 static inline zvp_opengate_mode_t zvp_opengate_sanitize_mode(uint8_t raw_mode)
 {
     if (raw_mode == (uint8_t)ZVP_OPENGATE_MODE_OG32_24P ||
-        raw_mode == (uint8_t)ZVP_OPENGATE_MODE_OG32_30P) {
+        raw_mode == (uint8_t)ZVP_OPENGATE_MODE_OG32_30P ||
+        raw_mode == (uint8_t)ZVP_OPENGATE_MODE_OG32_60P) {
         return (zvp_opengate_mode_t)raw_mode;
     }
     return ZVP_OPENGATE_MODE_OFF;
