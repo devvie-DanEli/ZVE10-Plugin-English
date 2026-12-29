@@ -95,6 +95,25 @@ class ProbeRuntimeTests(unittest.TestCase):
         self.assertEqual(bg["fail_count"], 2)
         self.assertEqual(bg["trip_count"], 3)
 
+    def test_imager_state_probe_is_read_only_and_covers_hfr_timing(self) -> None:
+        command = probe.build_imager_state_probe_command()
+        for address in probe.IMAGER_STATE_READ_ADDRESSES:
+            self.assertIn(address, command)
+        self.assertIn('V=("$BB" devmem "$A" 32 2>&1); RC=$?', command)
+        self.assertIn("IMAGER_READ_ERROR", command)
+        self.assertNotIn("devmem -w", command)
+        self.assertNotIn("devmem --write", command)
+
+    def test_cmd_read_imager_state_reports_camera_values(self) -> None:
+        stdout = "IMAGER_READ 0x0426b384 0x64588e88\\nIMAGER_READ 0x0426b4a0 0x0000005a\\n"
+        result = mock.MagicMock(returncode=0, stdout=stdout, stderr="")
+        with mock.patch.object(probe, "run_cam", return_value=result) as run:
+            self.assertEqual(probe.cmd_read_imager_state(), 0)
+        run.assert_called_once()
+        args = run.call_args.args[0]
+        self.assertEqual(args[0], "sh")
+        self.assertIn("0x0426b4a0", args[1])
+
     def test_stage_push_file_uses_jiritsu_staging_for_non_jiritsu_paths(self) -> None:
         calls: list[list[str]] = []
 
