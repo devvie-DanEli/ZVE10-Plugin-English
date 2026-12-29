@@ -105,7 +105,10 @@ class ProbeRuntimeTests(unittest.TestCase):
         self.assertNotIn("devmem --write", command)
 
     def test_cmd_read_imager_state_reports_camera_values(self) -> None:
-        stdout = "IMAGER_READ 0x0426b384 0x64588e88\\nIMAGER_READ 0x0426b4a0 0x0000005a\\n"
+        stdout = "\\n".join([
+            "IMAGER_READ 0x0426b384 0x64588e88",
+            "IMAGER_READ 0x0426b4a0 0x0000005a",
+        ])
         result = mock.MagicMock(returncode=0, stdout=stdout, stderr="")
         with mock.patch.object(probe, "run_cam", return_value=result) as run:
             self.assertEqual(probe.cmd_read_imager_state(), 0)
