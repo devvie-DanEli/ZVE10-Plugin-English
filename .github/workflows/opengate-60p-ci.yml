@@ -63,7 +63,7 @@ jobs:
             echo "Commit: $(git rev-parse HEAD)"
             echo "Profile: FULL"
             echo "Language: English"
-            echo "Change: OpenGate 60p coverage-only option"
+            echo "Change: OpenGate 60p coverage-only option with persistent prefs and SD-card retention"
           } > dist/build-manifest.txt
 
       - name: Upload tested plugin
