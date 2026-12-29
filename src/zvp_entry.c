@@ -139,7 +139,9 @@ static const zvp_boot_guard_ops_t s_bg_ops = {
     plat_bg_unlink_file
 };
 
-#define ZVP_PREFS_PATH       "/tmp/zvp_prefs.bin"
+#define ZVP_PREFS_DIR        "/setting/zvp"
+#define ZVP_PREFS_PATH       "/setting/zvp/zvp_prefs.bin"
+#define ZVP_PREFS_LEGACY_PATH "/tmp/zvp_prefs.bin"
 #define ZVP_PREFS_MAGIC      0x5A565031u
 #define ZVP_PREFS_VERSION_V1 1u
 #define ZVP_PREFS_VERSION_V2 2u
@@ -708,6 +710,59 @@ static bool prefs_is_valid_buf(const zvp_prefs_disk_t *cfg, ssize_t read_len)
     return read_len == (ssize_t)exp;
 }
 
+/* Preferences live in camera-internal /setting storage, not volatile /tmp.
+ * This is required for power-loss persistence when the battery is removed. */
+static int prefs_write_disk(const zvp_prefs_disk_t *cfg, size_t len)
+{
+    if (!cfg || len == 0u || len > sizeof(*cfg)) {
+        return -EINVAL;
+    }
+    int rc = zvp_hal_atomic_write_file(ZVP_PREFS_DIR, ZVP_PREFS_PATH, cfg, len);
+    if (rc == 0) {
+        /* Remove the volatile legacy copy only after the persistent write commits. */
+        (void)unlink(ZVP_PREFS_LEGACY_PATH);
+        (void)unlink(ZVP_PREFS_LEGACY_PATH ".tmp");
+    }
+    return rc;
+}
+
+/* Prefer the persistent file. Migrate a valid legacy /tmp file once, atomically. */
+static bool prefs_load_disk(zvp_prefs_disk_t *cfg)
+{
+    if (!cfg) {
+        return false;
+    }
+    memset(cfg, 0, sizeof(*cfg));
+
+    size_t len = 0u;
+    int rc = zvp_hal_read_file(ZVP_PREFS_PATH, cfg, sizeof(*cfg), &len);
+    if (rc == 0) {
+        return prefs_is_valid_buf(cfg, (ssize_t)len);
+    }
+    if (rc != -ENOENT) {
+        return false;
+    }
+
+    memset(cfg, 0, sizeof(*cfg));
+    len = 0u;
+    rc = zvp_hal_read_file(ZVP_PREFS_LEGACY_PATH, cfg, sizeof(*cfg), &len);
+    if (rc != 0 || !prefs_is_valid_buf(cfg, (ssize_t)len)) {
+        return false;
+    }
+
+    size_t legacy_len = prefs_expected_size_for_version(cfg->version);
+    int migrate_rc = (legacy_len > 0u)
+                         ? prefs_write_disk(cfg, legacy_len)
+                         : -EINVAL;
+    if (migrate_rc == 0) {
+        zvp_logf("[prefs] migrated legacy /tmp preferences to persistent /setting/zvp");
+    } else {
+        zvp_logf("[prefs] legacy preference migration failed rc=%d; keeping in-memory copy",
+                 migrate_rc);
+    }
+    return true;
+}
+
 void zvp_runtime_save_prefs(void)
 {
     if (zvp_runtime_is_power_quiescing()) {
@@ -716,16 +771,9 @@ void zvp_runtime_save_prefs(void)
     zvp_prefs_disk_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     /* 若已有同版本配置文件，先读入保留未编译特性模块的配置域，防止裁剪版保存时清空原配置 */
-    int rfd = open(ZVP_PREFS_PATH, O_RDONLY);
-    if (rfd >= 0) {
-        zvp_prefs_disk_t existing;
-        ssize_t rn = read(rfd, &existing, sizeof(existing));
-        close(rfd);
-        if (rn == (ssize_t)sizeof(existing) &&
-            existing.magic == ZVP_PREFS_MAGIC &&
-            existing.version == ZVP_PREFS_VERSION) {
-            cfg = existing;
-        }
+    zvp_prefs_disk_t existing;
+    if (prefs_load_disk(&existing) && existing.version == ZVP_PREFS_VERSION) {
+        cfg = existing;
     }
     cfg.magic = ZVP_PREFS_MAGIC;
     cfg.version = ZVP_PREFS_VERSION;
@@ -867,15 +915,9 @@ void zvp_runtime_save_prefs(void)
     cfg.temp_reserved[0]     = g_rt.awb_opt_enabled ? 1u : 0u;
 #endif
 
-    int fd = open(ZVP_PREFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) {
-        (void)write(fd, &cfg, sizeof(cfg));
-#if ZVP_FEAT_HIRES
-        if (g_rt.hires_trial_armed || g_rt.opengate_60p_requested) {
-            (void)fsync(fd);
-        }
-#endif
-        close(fd);
+    int wrc = prefs_write_disk(&cfg, sizeof(cfg));
+    if (wrc != 0) {
+        zvp_logf("[prefs] persistent preference write failed rc=%d", wrc);
     }
 }
 
@@ -902,6 +944,9 @@ void zvp_runtime_clear_hires_trial(const char *reason)
 void zvp_runtime_reset_prefs(void)
 {
     (void)unlink(ZVP_PREFS_PATH);
+    (void)unlink(ZVP_PREFS_PATH ".tmp");
+    (void)unlink(ZVP_PREFS_LEGACY_PATH);
+    (void)unlink(ZVP_PREFS_LEGACY_PATH ".tmp");
 #if ZVP_FEAT_SOUND
     (void)unlink(ZVP_SOUND_ACTIVE_BIN_PATH);
 #endif
@@ -1408,15 +1453,8 @@ static bool s_movie_boot_recovered = false;
 
 static void load_prefs_and_apply(void)
 {
-    int fd = open(ZVP_PREFS_PATH, O_RDONLY);
-    if (fd < 0) {
-        return;
-    }
     zvp_prefs_disk_t cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    ssize_t n = read(fd, &cfg, sizeof(cfg));
-    close(fd);
-    if (!prefs_is_valid_buf(&cfg, n)) {
+    if (!prefs_load_disk(&cfg)) {
         return;
     }
 #if ZVP_FEAT_HIRES
@@ -1604,7 +1642,7 @@ static void load_prefs_and_apply(void)
                 cfg.hires_reserved[0] = ZVP_HIRES_TRIAL_FLAG_PENDING;
                 size_t wr_len = prefs_expected_size_for_version(cfg.version);
                 if (wr_len > 0u) {
-                    (void)plat_bg_write_file(ZVP_PREFS_PATH, &cfg, wr_len);
+                    (void)prefs_write_disk(&cfg, wr_len);
                 }
             }
             if (want_hires) {
@@ -1820,14 +1858,7 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
 {
     zvp_prefs_disk_t cfg;
     memset(&cfg, 0, sizeof(cfg));
-    int fd = open(ZVP_PREFS_PATH, O_RDONLY);
-    bool has_cfg = false;
-    ssize_t read_len = 0;
-    if (fd >= 0) {
-        read_len = read(fd, &cfg, sizeof(cfg));
-        close(fd);
-        has_cfg = prefs_is_valid_buf(&cfg, read_len);
-    }
+    bool has_cfg = prefs_load_disk(&cfg);
 
     int bk_rc = 0;
     if (has_cfg && (cfg.orig_saved || cfg.wifi5g_enabled)) {
@@ -1865,17 +1896,23 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
 #endif
 
     if (st == ZVP_GATE_DISABLED_NO_CARD) {
-        /* 拔卡时仅把 NVRAM 修改相关开关置回原厂防止下次误写，保留其余配置 */
+        /* No-card boot keeps the plugin inactive, but a deliberate 60p preference
+         * remains saved in internal storage for the next boot with an SD card. */
         bool need_rewrite = false;
 #if ZVP_FEAT_HIRES
+        bool keep_og60_pref = has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
+            zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1]);
         if (has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
             (cfg.hires_mode != (uint8_t)ZVP_HIRES_MODE_OFF ||
-             cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
-             cfg.hires_reserved[0] != 0u || cfg.hires_reserved[1] != 0u)) {
+             (!keep_og60_pref &&
+              (cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
+               cfg.hires_reserved[0] != 0u || cfg.hires_reserved[1] != 0u)))) {
             cfg.hires_mode = (uint8_t)ZVP_HIRES_MODE_OFF;
-            cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
-            cfg.hires_reserved[0] = 0u;
-            cfg.hires_reserved[1] = 0u;
+            if (!keep_og60_pref) {
+                cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
+                cfg.hires_reserved[0] = 0u;
+                cfg.hires_reserved[1] = 0u;
+            }
             need_rewrite = true;
         }
 #endif
@@ -1898,7 +1935,7 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
         if (need_rewrite) {
             size_t wr_len = prefs_expected_size_for_version(cfg.version);
             if (wr_len > 0u) {
-                (void)plat_bg_write_file(ZVP_PREFS_PATH, &cfg, wr_len);
+                (void)prefs_write_disk(&cfg, wr_len);
             }
         }
     } else if (st == ZVP_GATE_DISABLED_KILL_FILE) {
