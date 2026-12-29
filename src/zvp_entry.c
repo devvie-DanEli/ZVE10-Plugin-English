@@ -139,7 +139,9 @@ static const zvp_boot_guard_ops_t s_bg_ops = {
     plat_bg_unlink_file
 };
 
-#define ZVP_PREFS_PATH       "/tmp/zvp_prefs.bin"
+#define ZVP_PREFS_DIR        "/setting/zvp"
+#define ZVP_PREFS_PATH       "/setting/zvp/zvp_prefs.bin"
+#define ZVP_PREFS_LEGACY_PATH "/tmp/zvp_prefs.bin"
 #define ZVP_PREFS_MAGIC      0x5A565031u
 #define ZVP_PREFS_VERSION_V1 1u
 #define ZVP_PREFS_VERSION_V2 2u
@@ -160,6 +162,7 @@ static const zvp_boot_guard_ops_t s_bg_ops = {
 #define ZVP_PREFS_VERSION_V17 17u
 #define ZVP_PREFS_VERSION_V18 18u
 #define ZVP_PREFS_VERSION     18u
+/* hires_reserved[1] tags a deliberate, persistent 60p OpenGate opt-in. */
 
 #ifndef ZVP_SOUND_NAME_LEN
 #define ZVP_SOUND_NAME_LEN 64u
@@ -707,6 +710,59 @@ static bool prefs_is_valid_buf(const zvp_prefs_disk_t *cfg, ssize_t read_len)
     return read_len == (ssize_t)exp;
 }
 
+/* Preferences live in camera-internal /setting storage, not volatile /tmp.
+ * This is required for power-loss persistence when the battery is removed. */
+static int prefs_write_disk(const zvp_prefs_disk_t *cfg, size_t len)
+{
+    if (!cfg || len == 0u || len > sizeof(*cfg)) {
+        return -EINVAL;
+    }
+    int rc = zvp_hal_atomic_write_file(ZVP_PREFS_DIR, ZVP_PREFS_PATH, cfg, len);
+    if (rc == 0) {
+        /* Remove the volatile legacy copy only after the persistent write commits. */
+        (void)unlink(ZVP_PREFS_LEGACY_PATH);
+        (void)unlink(ZVP_PREFS_LEGACY_PATH ".tmp");
+    }
+    return rc;
+}
+
+/* Prefer the persistent file. Migrate a valid legacy /tmp file once, atomically. */
+static bool prefs_load_disk(zvp_prefs_disk_t *cfg)
+{
+    if (!cfg) {
+        return false;
+    }
+    memset(cfg, 0, sizeof(*cfg));
+
+    size_t len = 0u;
+    int rc = zvp_hal_read_file(ZVP_PREFS_PATH, cfg, sizeof(*cfg), &len);
+    if (rc == 0) {
+        return prefs_is_valid_buf(cfg, (ssize_t)len);
+    }
+    if (rc != -ENOENT) {
+        return false;
+    }
+
+    memset(cfg, 0, sizeof(*cfg));
+    len = 0u;
+    rc = zvp_hal_read_file(ZVP_PREFS_LEGACY_PATH, cfg, sizeof(*cfg), &len);
+    if (rc != 0 || !prefs_is_valid_buf(cfg, (ssize_t)len)) {
+        return false;
+    }
+
+    size_t legacy_len = prefs_expected_size_for_version(cfg->version);
+    int migrate_rc = (legacy_len > 0u)
+                         ? prefs_write_disk(cfg, legacy_len)
+                         : -EINVAL;
+    if (migrate_rc == 0) {
+        zvp_logf("[prefs] migrated legacy /tmp preferences to persistent /setting/zvp");
+    } else {
+        zvp_logf("[prefs] legacy preference migration failed rc=%d; keeping in-memory copy",
+                 migrate_rc);
+    }
+    return true;
+}
+
 void zvp_runtime_save_prefs(void)
 {
     if (zvp_runtime_is_power_quiescing()) {
@@ -715,16 +771,9 @@ void zvp_runtime_save_prefs(void)
     zvp_prefs_disk_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     /* 若已有同版本配置文件，先读入保留未编译特性模块的配置域，防止裁剪版保存时清空原配置 */
-    int rfd = open(ZVP_PREFS_PATH, O_RDONLY);
-    if (rfd >= 0) {
-        zvp_prefs_disk_t existing;
-        ssize_t rn = read(rfd, &existing, sizeof(existing));
-        close(rfd);
-        if (rn == (ssize_t)sizeof(existing) &&
-            existing.magic == ZVP_PREFS_MAGIC &&
-            existing.version == ZVP_PREFS_VERSION) {
-            cfg = existing;
-        }
+    zvp_prefs_disk_t existing;
+    if (prefs_load_disk(&existing) && existing.version == ZVP_PREFS_VERSION) {
+        cfg = existing;
     }
     cfg.magic = ZVP_PREFS_MAGIC;
     cfg.version = ZVP_PREFS_VERSION;
@@ -792,9 +841,13 @@ void zvp_runtime_save_prefs(void)
 #endif
 #if ZVP_FEAT_HIRES
     cfg.hires_mode = (uint8_t)g_rt.hires.mode;
-    cfg.opengate_mode = (uint8_t)g_rt.opengate.mode;
+    cfg.opengate_mode = g_rt.opengate_60p_requested
+                            ? (uint8_t)ZVP_OPENGATE_MODE_OG32_60P
+                            : (uint8_t)g_rt.opengate.mode;
     cfg.hires_reserved[0] = g_rt.hires_trial_armed ? ZVP_HIRES_TRIAL_FLAG_PENDING : 0u;
-    cfg.hires_reserved[1] = 0u;
+    cfg.hires_reserved[1] = g_rt.opengate_60p_requested
+                                ? ZVP_OPENGATE_60P_PREFS_MAGIC
+                                : 0u;
 #endif
 #if ZVP_FEAT_SAFETY_SHUTTER
     cfg.safety_preset = (uint8_t)g_rt.safety.preset;
@@ -862,15 +915,9 @@ void zvp_runtime_save_prefs(void)
     cfg.temp_reserved[0]     = g_rt.awb_opt_enabled ? 1u : 0u;
 #endif
 
-    int fd = open(ZVP_PREFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) {
-        (void)write(fd, &cfg, sizeof(cfg));
-#if ZVP_FEAT_HIRES
-        if (g_rt.hires_trial_armed) {
-            (void)fsync(fd);
-        }
-#endif
-        close(fd);
+    int wrc = prefs_write_disk(&cfg, sizeof(cfg));
+    if (wrc != 0) {
+        zvp_logf("[prefs] persistent preference write failed rc=%d", wrc);
     }
 }
 
@@ -897,6 +944,9 @@ void zvp_runtime_clear_hires_trial(const char *reason)
 void zvp_runtime_reset_prefs(void)
 {
     (void)unlink(ZVP_PREFS_PATH);
+    (void)unlink(ZVP_PREFS_PATH ".tmp");
+    (void)unlink(ZVP_PREFS_LEGACY_PATH);
+    (void)unlink(ZVP_PREFS_LEGACY_PATH ".tmp");
 #if ZVP_FEAT_SOUND
     (void)unlink(ZVP_SOUND_ACTIVE_BIN_PATH);
 #endif
@@ -1403,15 +1453,8 @@ static bool s_movie_boot_recovered = false;
 
 static void load_prefs_and_apply(void)
 {
-    int fd = open(ZVP_PREFS_PATH, O_RDONLY);
-    if (fd < 0) {
-        return;
-    }
     zvp_prefs_disk_t cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    ssize_t n = read(fd, &cfg, sizeof(cfg));
-    close(fd);
-    if (!prefs_is_valid_buf(&cfg, n)) {
+    if (!prefs_load_disk(&cfg)) {
         return;
     }
 #if ZVP_FEAT_HIRES
@@ -1543,51 +1586,79 @@ static void load_prefs_and_apply(void)
 #endif
 #if ZVP_FEAT_HIRES
     if (s_movie_boot_recovered) {
-        /* 上次会话遗留未还原的录像 Backup：已回滚原厂值，本次不再自动套用 hires/opengate */
+        /* A dirty 24/30p movie snapshot is restored first. Preserve a clean 60p opt-in,
+         * but never retry it automatically if the previous 60p trial was still pending. */
+        bool safe_og60 = zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1]) &&
+                         cfg.hires_reserved[0] != ZVP_HIRES_TRIAL_FLAG_PENDING;
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
-        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u ignored)",
-                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode);
+        g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+        g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
+        g_rt.opengate_60p_requested = safe_og60;
+        if (zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1])) {
+            need_resave_prefs = true;
+        }
+        zvp_logf("[hires] boot movie-snapshot recovery: 60p opt-in %s",
+                 safe_og60 ? "kept; deferred until stable Video standby" : "cleared by pending-trial safety guard");
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7 &&
                zvp_hires_trial_should_downgrade(cfg.hires_reserved[0],
                                                 cfg.hires_mode,
                                                 cfg.opengate_mode)) {
-        /* Issue #47：上次启用高采/OpenGate 试运行期内发生硬复位，本次自动降级为 OFF 避免开机自循环 */
+        /* If the previous 60p activation crashed, retain the fail-safe OFF state on this boot. */
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
         g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
         g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+        g_rt.opengate_60p_requested = false;
         zvp_logf("[hires] trial guard tripped: previous reset under hires=%u og=%u -> downgraded to OFF",
                  (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode);
         need_resave_prefs = true;
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7) {
-        bool want_hires = (cfg.hires_mode > (uint8_t)ZVP_HIRES_MODE_OFF &&
+        bool want_og60 = zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1]);
+        bool want_hires = !want_og60 &&
+                          (cfg.hires_mode > (uint8_t)ZVP_HIRES_MODE_OFF &&
                            cfg.hires_mode < (uint8_t)ZVP_HIRES_MODE_COUNT);
         zvp_opengate_mode_t og_mode = zvp_opengate_sanitize_mode(cfg.opengate_mode);
-        bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF);
-        if (want_hires || want_og) {
-            /* 写入硬件位点前先将试运行标志 fsync 落盘，防止硬复位进入死循环 (Issue #47) */
-            g_rt.hires_trial_armed = true;
-            g_rt.hires_trial_armed_ms = 0u;
-            cfg.hires_reserved[0] = ZVP_HIRES_TRIAL_FLAG_PENDING;
-            size_t wr_len = prefs_expected_size_for_version(cfg.version);
-            if (wr_len > 0u) {
-                (void)plat_bg_write_file(ZVP_PREFS_PATH, &cfg, wr_len);
-            }
-        }
-        if (want_hires) {
-            int hrc = zvp_hires_set_mode(&g_rt.hires, (zvp_hires_mode_t)cfg.hires_mode);
-            zvp_logf("[hires] restore prefs -> mode=%u rc=%d msg=%s",
-                     (unsigned)cfg.hires_mode, hrc, g_rt.hires.status_msg);
-        }
-        if (want_og) {
-            int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
-            zvp_logf("[opengate] restore prefs -> mode=%u rc=%d msg=%s",
-                     (unsigned)og_mode, ogrc, g_rt.opengate.status_msg);
-        } else if (cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF) {
+        bool want_og = !want_og60 && og_mode != ZVP_OPENGATE_MODE_OFF &&
+                       og_mode != ZVP_OPENGATE_MODE_OG32_60P;
+
+        if (want_og60) {
+            /* Remember 60p now; runtime applies it only after stable Video standby. */
+            g_rt.opengate_60p_requested = true;
             g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
-            zvp_logf("[opengate] legacy/invalid prefs mode=%u -> reset to OFF",
-                     (unsigned)cfg.opengate_mode);
+            g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
+            g_rt.opengate_60p_movie_ready_since_ms = 0u;
+            zvp_logf("[opengate60] restored preference; waiting for stable Video standby");
+        } else {
+            if (og_mode == ZVP_OPENGATE_MODE_OG32_60P) {
+                /* A 60p enum without the explicit opt-in marker is not trusted. */
+                need_resave_prefs = true;
+                zvp_logf("[opengate60] ignored untagged 60p preference");
+            }
+            if (want_hires || want_og) {
+                /* Persist the trial flag before applying any high-risk hardware patch. */
+                g_rt.hires_trial_armed = true;
+                g_rt.hires_trial_armed_ms = 0u;
+                cfg.hires_reserved[0] = ZVP_HIRES_TRIAL_FLAG_PENDING;
+                size_t wr_len = prefs_expected_size_for_version(cfg.version);
+                if (wr_len > 0u) {
+                    (void)prefs_write_disk(&cfg, wr_len);
+                }
+            }
+            if (want_hires) {
+                int hrc = zvp_hires_set_mode(&g_rt.hires, (zvp_hires_mode_t)cfg.hires_mode);
+                zvp_logf("[hires] restore prefs -> mode=%u rc=%d msg=%s",
+                         (unsigned)cfg.hires_mode, hrc, g_rt.hires.status_msg);
+            }
+            if (want_og) {
+                int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
+                zvp_logf("[opengate] restore prefs -> mode=%u rc=%d msg=%s",
+                         (unsigned)og_mode, ogrc, g_rt.opengate.status_msg);
+            } else if (cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF) {
+                g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+                zvp_logf("[opengate] invalid prefs mode=%u -> reset to OFF",
+                         (unsigned)cfg.opengate_mode);
+            }
         }
     }
 #endif
@@ -1787,14 +1858,7 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
 {
     zvp_prefs_disk_t cfg;
     memset(&cfg, 0, sizeof(cfg));
-    int fd = open(ZVP_PREFS_PATH, O_RDONLY);
-    bool has_cfg = false;
-    ssize_t read_len = 0;
-    if (fd >= 0) {
-        read_len = read(fd, &cfg, sizeof(cfg));
-        close(fd);
-        has_cfg = prefs_is_valid_buf(&cfg, read_len);
-    }
+    bool has_cfg = prefs_load_disk(&cfg);
 
     int bk_rc = 0;
     if (has_cfg && (cfg.orig_saved || cfg.wifi5g_enabled)) {
@@ -1832,16 +1896,23 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
 #endif
 
     if (st == ZVP_GATE_DISABLED_NO_CARD) {
-        /* 拔卡时仅把 NVRAM 修改相关开关置回原厂防止下次误写，保留其余配置 */
+        /* No-card boot keeps the plugin inactive, but a deliberate 60p preference
+         * remains saved in internal storage for the next boot with an SD card. */
         bool need_rewrite = false;
 #if ZVP_FEAT_HIRES
+        bool keep_og60_pref = has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
+            zvp_opengate_60p_pref_enabled(cfg.opengate_mode, cfg.hires_reserved[1]);
         if (has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
             (cfg.hires_mode != (uint8_t)ZVP_HIRES_MODE_OFF ||
-             cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
-             cfg.hires_reserved[0] != 0u)) {
+             (!keep_og60_pref &&
+              (cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
+               cfg.hires_reserved[0] != 0u || cfg.hires_reserved[1] != 0u)))) {
             cfg.hires_mode = (uint8_t)ZVP_HIRES_MODE_OFF;
-            cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
-            cfg.hires_reserved[0] = 0u;
+            if (!keep_og60_pref) {
+                cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
+                cfg.hires_reserved[0] = 0u;
+                cfg.hires_reserved[1] = 0u;
+            }
             need_rewrite = true;
         }
 #endif
@@ -1864,7 +1935,7 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
         if (need_rewrite) {
             size_t wr_len = prefs_expected_size_for_version(cfg.version);
             if (wr_len > 0u) {
-                (void)plat_bg_write_file(ZVP_PREFS_PATH, &cfg, wr_len);
+                (void)prefs_write_disk(&cfg, wr_len);
             }
         }
     } else if (st == ZVP_GATE_DISABLED_KILL_FILE) {
@@ -1991,11 +2062,13 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
      * 本会话不再自动套用 hires/opengate，避免以插件值覆盖真实原厂快照。 */
     {
         int movie_rc = zvp_bridge_movie_rec_recover_boot();
+        g_rt.movie_boot_recovery_pending = (movie_rc < 0);
+        g_rt.movie_boot_recovery_retry_after_ms = 0u;
         if (movie_rc > 0) {
             s_movie_boot_recovered = true;
-            zvp_logf("[movie_sync] boot recovery done: hires/opengate forced OFF for this session");
+            zvp_logf("[movie_sync] boot recovery done: hires/opengate deferred until runtime is stable");
         } else if (movie_rc < 0) {
-            zvp_logf("[movie_sync] boot recovery pending rc=%d", movie_rc);
+            zvp_logf("[movie_sync] boot recovery pending rc=%d; OpenGate 60p activation will wait", movie_rc);
         }
     }
 #endif
@@ -2631,6 +2704,10 @@ static void drain_keylog(void)
     }
 }
 
+#if ZVP_FEAT_HIRES
+static void runtime_step_opengate_60p(uint64_t now);
+#endif
+
 static void runtime_on_animate_at(uint64_t now)
 {
     if (!g_rt.plugin_active) {
@@ -2755,6 +2832,10 @@ static void runtime_on_animate_at(uint64_t now)
         had_key_nav = true;
         zvp_runtime_handle_action_mask(tick_act);
     }
+
+#if ZVP_FEAT_HIRES
+    runtime_step_opengate_60p(now);
+#endif
 
 #if ZVP_FEAT_ZOOM_LEVER
     /* Submit the dial before background work and logging can delay this frame. */
@@ -3061,6 +3142,134 @@ static bool runtime_needs_fast_tick(const zvp_runtime_t *rt, uint64_t now)
     }
     return false;
 }
+
+#if ZVP_FEAT_HIRES
+/* Persistent 60p is an opt-in only. Never write the readout patch during early boot:
+ * wait for a stable, idle Video view; remove it immediately when the camera enters Photo. */
+#define ZVP_OPENGATE_60P_STABLE_VIDEO_MS 2000u
+#define ZVP_OPENGATE_60P_RETRY_MS        5000u
+
+static void runtime_step_opengate_60p(uint64_t now)
+{
+    const zvp_opengate_mode_t mode60 = ZVP_OPENGATE_MODE_OG32_60P;
+    if (!g_rt.opengate_60p_requested && g_rt.opengate.mode != mode60) {
+        return;
+    }
+    if (g_rt.opengate_60p_last_poll_ms != 0u &&
+        now >= g_rt.opengate_60p_last_poll_ms &&
+        (now - g_rt.opengate_60p_last_poll_ms) < 80u) {
+        return;
+    }
+    g_rt.opengate_60p_last_poll_ms = now;
+    if (zvp_runtime_is_power_quiescing()) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        return;
+    }
+
+    zvp_shoot_state_t ss = {0};
+    zvp_bridge_read_shoot_state(&ss);
+    if (!ss.valid) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            zvp_logf("[opengate60] camera state unknown; suspend to stock rc=%d", rc);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                zvp_runtime_clear_hires_trial("opengate60_state_unknown");
+            }
+        }
+        return;
+    }
+
+    /* A prior dirty 24/30p preset snapshot must be fully recovered before 60p can apply. */
+    if (g_rt.movie_boot_recovery_pending) {
+        if (ss.recording || ss.playback || ss.camera_menu ||
+            (g_rt.movie_boot_recovery_retry_after_ms != 0u &&
+             now < g_rt.movie_boot_recovery_retry_after_ms)) {
+            return;
+        }
+        int rrc = zvp_bridge_movie_rec_recover_boot();
+        if (rrc < 0) {
+            g_rt.movie_boot_recovery_retry_after_ms = now + 2000u;
+            g_rt.opengate_60p_movie_ready_since_ms = 0u;
+            zvp_logf("[movie_sync] deferred boot recovery retry rc=%d", rrc);
+            return;
+        }
+        g_rt.movie_boot_recovery_pending = false;
+        g_rt.movie_boot_recovery_retry_after_ms = 0u;
+        zvp_logf("[movie_sync] deferred boot recovery completed rc=%d", rrc);
+    }
+
+    /* Photo takes priority over menu/recording flags: restore stock immediately. */
+    if (!ss.movie_mode) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            zvp_logf("[opengate60] Photo-mode suspend rc=%d", rc);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                /* Patch is now stock again; retain the user's 60p preference without a pending trial. */
+                zvp_runtime_clear_hires_trial("opengate60_photo_suspend");
+            }
+        }
+        return;
+    }
+
+    /* Do not activate while recording, reviewing, in a camera menu, or inside plugin UI. */
+    if (ss.recording || ss.playback || ss.camera_menu ||
+        g_rt.input.menu_visible || g_rt.input.lut_drawer_open) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        return;
+    }
+
+    if (!g_rt.opengate_60p_requested) {
+        if (g_rt.opengate.mode == mode60) {
+            int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+            if (rc == 0 && g_rt.hires_trial_armed) {
+                zvp_runtime_clear_hires_trial("opengate60_request_cleared");
+            }
+            zvp_logf("[opengate60] request cleared; stock restore rc=%d", rc);
+        }
+        return;
+    }
+
+    if (g_rt.opengate.mode == mode60) {
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
+        return;
+    }
+    if (g_rt.opengate_60p_retry_after_ms != 0u) {
+        if (now < g_rt.opengate_60p_retry_after_ms) {
+            return;
+        }
+        g_rt.opengate_60p_retry_after_ms = 0u;
+    }
+
+    if (g_rt.opengate_60p_movie_ready_since_ms == 0u) {
+        g_rt.opengate_60p_movie_ready_since_ms = now;
+        return;
+    }
+    if (now < g_rt.opengate_60p_movie_ready_since_ms ||
+        (now - g_rt.opengate_60p_movie_ready_since_ms) < ZVP_OPENGATE_60P_STABLE_VIDEO_MS) {
+        return;
+    }
+
+    /* Persist a one-boot crash fuse before touching the readout path. */
+    zvp_runtime_arm_hires_trial(now);
+    int rc = zvp_opengate_set_mode(&g_rt.opengate, mode60);
+    if (rc == 0) {
+        g_rt.movie_sync_rc = zvp_bridge_sync_movie_rec_preset(ZVP_MOVIE_SPEC_KEEP_CURRENT);
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = 0u;
+        zvp_logf("[opengate60] activated after stable Video standby");
+    } else {
+        zvp_runtime_clear_hires_trial("opengate60_apply_failed");
+        g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        g_rt.opengate_60p_retry_after_ms = now + ZVP_OPENGATE_60P_RETRY_MS;
+        zvp_logf("[opengate60] activation failed rc=%d; retry in %ums",
+                 rc, (unsigned)ZVP_OPENGATE_60P_RETRY_MS);
+    }
+}
+#endif
 
 void zvp_runtime_ui_frame_tick(void)
 {

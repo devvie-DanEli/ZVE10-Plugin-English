@@ -1031,6 +1031,11 @@ static bool movie_already_at_spec(zvp_movie_spec_t spec, bool is_mr)
 
 int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
 {
+    if (spec == ZVP_MOVIE_SPEC_KEEP_CURRENT) {
+        /* 60p uses the OpenGate readout path only; do not rewrite movie Backup keys. */
+        zvp_logf("[movie_sync] keep current native recording preset");
+        return 0;
+    }
     if (spec == ZVP_MOVIE_SPEC_STOCK) {
         return zvp_bridge_restore_movie_rec_snapshot();
     }
@@ -1170,6 +1175,32 @@ int zvp_bridge_restore_movie_rec_snapshot(void)
     }
     zvp_logf("[movie_sync] restored orig snapshot (mr=%d) rc=%d", is_mr ? 1 : 0, last_err);
     return last_err;
+}
+
+int zvp_bridge_discard_movie_rec_snapshot(void)
+{
+    int lrc = movie_snap_load_persisted();
+    if (lrc != 0 && lrc != -ENOENT && lrc != -EINVAL) {
+        zvp_logf("[movie_sync] cannot inspect old snapshot rc=%d; keep it", lrc);
+        return lrc;
+    }
+
+    /* 60p is intentionally native-preset mode: forget stale 24/30p recovery data,
+     * but do not write any Sony Backup keys or change the current camera format. */
+    int rc = zvp_hal_remove_file(ZVP_MOVIE_SNAP_PATH);
+    if (rc != 0) {
+        zvp_logf("[movie_sync] discard stale snapshot failed rc=%d", rc);
+        return rc;
+    }
+    memset(&s_movie_snap, 0, sizeof(s_movie_snap));
+    s_movie_snap_loaded = false;
+    int tmp_rc = zvp_hal_remove_file(ZVP_MOVIE_SNAP_PATH ".tmp");
+    if (tmp_rc != 0) {
+        /* The temp file is never read by boot recovery; the authoritative snapshot is gone. */
+        zvp_logf("[movie_sync] stale temp snapshot cleanup warning rc=%d", tmp_rc);
+    }
+    zvp_logf("[movie_sync] discarded stale preset snapshot; native camera settings unchanged");
+    return 0;
 }
 
 int zvp_bridge_movie_rec_recover_boot(void)

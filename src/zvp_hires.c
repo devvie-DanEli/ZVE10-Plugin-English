@@ -845,6 +845,9 @@ zvp_movie_spec_t zvp_hires_required_movie_spec(uint8_t hires_mode, uint8_t og_mo
     if (og_mode == 5u /* ZVP_OPENGATE_MODE_BINNING_30P */) {
         return ZVP_MOVIE_SPEC_HD_30P;
     }
+    if (og_mode == 6u /* ZVP_OPENGATE_MODE_BINNING_60P */) {
+        return ZVP_MOVIE_SPEC_KEEP_CURRENT;
+    }
 
     zvp_hires_mode_t hm = (zvp_hires_mode_t)hires_mode;
     if (zvp_hires_is_49k_mode(hm)) {

@@ -117,6 +117,8 @@ int zvp_bridge_init_platform(zvp_wifi5g_platform_ops_t *out_wifi_ops,
 int zvp_bridge_init_hires_ops(zvp_hires_platform_ops_t *out_ops);
 int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec);
 int zvp_bridge_restore_movie_rec_snapshot(void);
+/* Forget a stale plugin preset snapshot without changing current camera recording settings. */
+int zvp_bridge_discard_movie_rec_snapshot(void);
 /* 开机自愈：存在未还原的持久化录像 Backup 快照时立即回滚。返回 1=已回滚, 0=无需处理, <0=失败 */
 int zvp_bridge_movie_rec_recover_boot(void);
 int zvp_bridge_init_opengate_ops(zvp_opengate_platform_ops_t *out_ops);
@@ -483,6 +485,13 @@ typedef struct zvp_runtime {
 #if ZVP_FEAT_HIRES
     zvp_hires_ctx_t hires;
     zvp_opengate_ctx_t opengate;
+    /* Persistent 60p opt-in; hardware patch is deferred until Video standby is stable. */
+    bool opengate_60p_requested;
+    uint64_t opengate_60p_last_poll_ms;
+    uint64_t opengate_60p_movie_ready_since_ms;
+    uint64_t opengate_60p_retry_after_ms;
+    bool movie_boot_recovery_pending;
+    uint64_t movie_boot_recovery_retry_after_ms;
     int32_t movie_sync_rc;
     /* 高采 / OpenGate 试运行熔断标志：写入高风险位点前落盘，稳定 10s 或正常关机后清除 (Issue #47) */
     bool     hires_trial_armed;
