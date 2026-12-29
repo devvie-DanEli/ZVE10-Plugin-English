@@ -112,6 +112,8 @@ REMOTE_STALE_GLOBS = (
 
 # 插件私有持久化配置文件与开关标记（均位于 /tmp 或 /setting，原厂出厂复位不会自动清除）
 REMOTE_CONFIG_PATHS = (
+    "/setting/zvp/zvp_prefs.bin",
+    "/setting/zvp/zvp_prefs.bin.tmp",
     "/tmp/zvp_prefs.bin",
     "/tmp/zvp_shutter.bin",  # active sound cache, not the user's source
     REMOTE_BOOT_GUARD,
@@ -1029,7 +1031,7 @@ def cmd_disable_preload() -> int:
         print(res.stderr)
     else:
         print("已取消 preload 注入，--reboot 后恢复纯原厂行为。")
-        print("[提示] 如需同时清除插件私有配置文件 (/tmp/zvp_prefs.bin、/setting/zvc、/setting/zvp 与看门狗)，请改用 --uninstall；")
+        print("[提示] 如需同时清除插件私有配置文件 (/setting/zvp/zvp_prefs.bin、旧版 /tmp/zvp_prefs.bin、/setting/zvc、/setting/zvp 与看门狗)，请改用 --uninstall；")
         print("       若曾启用 5GHz Wi-Fi、拨杆重映射或 4.9K/全幅合并采样，请在卸载前先在机内点「安全复位」，")
         print("       或先用 SD 卡 ZVP_UNINSTALL 重启一次让插件自动还原 Backup 与 /setting/zvp/movie_snap.bin。")
         print("       若旧版曾断电导致录像 Backup 残留，机内「设置 -> 设置复位 -> 相机设置复位」可彻底恢复。")
