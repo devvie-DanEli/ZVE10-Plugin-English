@@ -83,6 +83,28 @@ REMOTE_KEMCO_PATH = "/setting/kemco.txt"
 REMOTE_BOOT_GUARD = "/tmp/zvp_boot_guard"
 REMOTE_LOG_PATH = "/log/zve10plugin.log"
 
+# Read-only IMX284/DFE state used to identify native video sensor modes.
+# These are RAM/MMIO reads only; no sensor, Backup or camera settings are changed.
+IMAGER_STATE_READ_ADDRESSES = (
+    "0x0426b384",  # IMX284 singleton vtable / object identity
+    "0x0426b4a0",  # singleton +0x11c: selected shooting sensor mode
+    "0x0426b4a4",  # singleton +0x120
+    "0x0426b4a8",  # singleton +0x124
+    "0x0426b4ac",  # singleton +0x128
+    "0x0426b4b8",  # singleton +0x134
+    "0x0426b4bc",  # singleton +0x138
+    "0x0426b4c0",  # singleton +0x13c
+    "0x0426b4c4",  # singleton +0x140
+    "0x0426b4c8",  # singleton +0x144
+    "0x0426b4cc",  # singleton +0x148
+    "0x0426b5d8",  # singleton +0x254
+    "0xfc0a1120",  # SGC0 programmed frame timing
+    "0xfc0a1124",  # SGC0 secondary timing
+    "0xfc0a1110",  # SGC0 active/status
+    "0xfc080030",  # SyncSeq status/counter (read-only)
+    "0xfc0f00b0",  # SLVS-EC RX status (read-only)
+)
+
 # 机端所有插件日志路径（现用 /log 与历史 /tmp 路径）
 REMOTE_LOG_PATHS = (
     REMOTE_LOG_PATH,
@@ -799,6 +821,47 @@ def cmd_check() -> int:
     return 0
 
 
+def build_imager_state_probe_command() -> str:
+    addresses = " ".join(IMAGER_STATE_READ_ADDRESSES)
+    return (
+        'BB=/tmp/busybox; '
+        'if [ ! -x "$BB" ]; then BB=$(command -v busybox 2>/dev/null); fi; '
+        'if [ -z "$BB" ]; then echo IMAGER_PROBE_ERROR=BUSYBOX_NOT_FOUND; exit 127; fi; '
+        f'for A in {addresses}; do '
+        'V=$("$BB" devmem "$A" 32 2>&1); RC=$?; '
+        'if [ "$RC" -eq 0 ]; then '
+        'printf "IMAGER_READ %s %s\\n" "$A" "$V"; '
+        'else printf "IMAGER_READ_ERROR %s %s\\n" "$A" "$V"; fi; '
+        'done'
+    )
+
+
+def cmd_read_imager_state() -> int:
+    print("Reading native IMX284 / DFE state (read-only; no register writes)...")
+    try:
+        res = run_cam(["sh", build_imager_state_probe_command()], timeout=65.0)
+    except Exception as exc:
+        print(f"[FAILED] Could not read camera imager state: {exc}")
+        print_usb_diagnostics(str(exc))
+        return 1
+    output = res.stdout.strip()
+    if output:
+        print(output)
+    if res.stderr.strip():
+        print(res.stderr.strip())
+    if "IMAGER_PROBE_ERROR=BUSYBOX_NOT_FOUND" in output:
+        print("[NOTE] The camera has no BusyBox devmem tool at /tmp/busybox or PATH.")
+        return res.returncode or 1
+    if res.returncode != 0:
+        return res.returncode
+    if "IMAGER_READ " not in output:
+        print("[FAILED] No register values were returned.")
+        return 1
+    if "IMAGER_READ_ERROR " in output:
+        print("[NOTE] Some addresses could not be read; send the complete output for review.")
+    return 0
+
+
 def cmd_preload_status() -> int:
     print("查询当前 preload、warm.mode 与开机看门狗状态 (只读)...")
     status_sh = (
@@ -1150,6 +1213,8 @@ def main() -> int:
     parser.add_argument("--cam-py", default=None, help="显式指定 camtool cam.py 路径 (默认自动查找)")
     parser.add_argument("--check", action="store_true", help="检查 USB 通道、warm.mode 与固件校验字节")
     parser.add_argument("--preload-status", action="store_true", help="查看 dmode/preload/kemco/boot_guard 状态")
+    parser.add_argument("--read-imager-state", action="store_true",
+                        help="只读采样 IMX284 sensor mode 与 DFE timing/status，供 120p 分析使用")
     parser.add_argument("--clean", action="store_true", help="清理机端旧版插件、临时残留与历史日志")
     parser.add_argument("--stage-tmp", action="store_true", help="清理旧版与日志后原子上传 .so 到 /log/libzve10plugin.so (兼容 2.02/2.03)")
     parser.add_argument("--enable-preload", action="store_true", help="启用 preload 注入 (/setting/mode/dmode=3p)")
@@ -1168,6 +1233,7 @@ def main() -> int:
     actions = [
         args.check,
         args.preload_status,
+        args.read_imager_state,
         args.clean,
         args.stage_tmp,
         args.enable_preload,
@@ -1190,6 +1256,10 @@ def main() -> int:
                 return rc
         if args.preload_status:
             rc = cmd_preload_status()
+            if rc != 0:
+                return rc
+        if args.read_imager_state:
+            rc = cmd_read_imager_state()
             if rc != 0:
                 return rc
         if args.clean:
