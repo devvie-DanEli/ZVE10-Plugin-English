@@ -4998,6 +4998,22 @@ static void test_opengate_32_modes_and_guards(void)
         const uint8_t *exp = active ? sites[i].patched : sites[i].stock;
         assert(memcmp(g_mock_og.site_buf[i], exp, sites[i].len) == 0);
     }
+    /* Simulate playback resetting av-cam RAM to stock while the runtime still remembers 60p.
+     * Re-applying the same mode must re-write every 60p-owned site safely. */
+    for (uint32_t i = 0u; i < cnt; i++) {
+        memcpy(g_mock_og.site_buf[i], sites[i].stock, sites[i].len);
+    }
+    assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_60P) == 0);
+    assert(ctx.mode == ZVP_OPENGATE_MODE_OG32_60P);
+    assert(ctx.last_written == 16u);
+    for (uint32_t i = 0u; i < cnt; i++) {
+        bool active = (sites[i].group == ZVP_OPENGATE_GRP_MODE10 ||
+                       sites[i].group == ZVP_OPENGATE_GRP_SYNCRC32 ||
+                       sites[i].group == ZVP_OPENGATE_GRP_LCD_DESQ);
+        const uint8_t *exp = active ? sites[i].patched : sites[i].stock;
+        assert(memcmp(g_mock_og.site_buf[i], exp, sites[i].len) == 0);
+    }
+
     /* Switching back to 30p restores only the six 24/30p SPS metadata sites. */
     assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_30P) == 0);
     assert(ctx.last_written == 6u);
@@ -5035,8 +5051,8 @@ static void test_opengate_32_modes_and_guards(void)
     /* 8. libmpr.so tkhd 3:2 DAR (1920x1080 -> 1920x1280) 钩子与纯逻辑判定测试 */
     assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OFF, 0u,
                                                  ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
-    assert(!zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_60P, 0u,
-                                                 ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
+    assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_60P, 0u,
+                                                ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_30P, 0u,
                                                 ZVP_OPENGATE_FP16_1920, ZVP_OPENGATE_FP16_1080, false));
     assert(zvp_opengate_should_rewrite_tkhd_dar(ZVP_OPENGATE_MODE_OG32_24P, 1u,
@@ -5095,6 +5111,15 @@ static void test_opengate_32_modes_and_guards(void)
     assert(g_mock_og_tkhd.seen_w == ZVP_OPENGATE_FP16_1920);
     assert(g_mock_og_tkhd.seen_h == ZVP_OPENGATE_FP16_1280);
     assert(ctx.tkhd_hook_rewrites == 1u);
+    assert(desc[ZVP_OPENGATE_TKHD_DESC_H_OFF + 2u] == 0x38u &&
+           desc[ZVP_OPENGATE_TKHD_DESC_H_OFF + 3u] == 0x04u);
+
+    /* 60p recordings also receive a 3:2 MP4 display matrix; encoder/SPS bytes remain untouched. */
+    assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_60P) == 0);
+    assert(zvp_opengate_hook_tkhd_ser(0u, 0u, 0u, 0u, desc, 0u, 0u) == 0u);
+    assert(g_mock_og_tkhd.seen_w == ZVP_OPENGATE_FP16_1920);
+    assert(g_mock_og_tkhd.seen_h == ZVP_OPENGATE_FP16_1280);
+    assert(ctx.tkhd_hook_rewrites == 2u);
     assert(desc[ZVP_OPENGATE_TKHD_DESC_H_OFF + 2u] == 0x38u &&
            desc[ZVP_OPENGATE_TKHD_DESC_H_OFF + 3u] == 0x04u);
 
