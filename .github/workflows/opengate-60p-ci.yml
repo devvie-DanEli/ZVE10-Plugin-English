@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/opengate-60p-mode
+      - fix/opengate-60p-playback-persistence
   pull_request:
     branches:
       - fix/sd-card-detection-probe
