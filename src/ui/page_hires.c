@@ -308,6 +308,7 @@ static void trigger_hires_disable_all(zvp_runtime_t *rt, const char *src)
         zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
     }
     rt->opengate_60p_requested = false;
+    rt->opengate_60p_reapply_pending = false;
     ui_sync_camera_movie_spec(rt);
     rt->hires_trial_armed = false;
     rt->hires_trial_armed_ms = 0u;
@@ -324,6 +325,7 @@ static void trigger_hires_select_mode(zvp_runtime_t *rt, zvp_hires_mode_t mode, 
         (void)zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
     }
     rt->opengate_60p_requested = false;
+    rt->opengate_60p_reapply_pending = false;
     int rc = zvp_hires_set_mode(&rt->hires, mode);
     if (rc == 0) {
         ui_sync_camera_movie_spec(rt);
@@ -395,6 +397,7 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
             return;
         }
         rt->opengate_60p_requested = true;
+        rt->opengate_60p_reapply_pending = false;
         rt->opengate_60p_movie_ready_since_ms = 0u;
         rt->opengate_60p_retry_after_ms = 0u;
         rt->opengate_60p_last_poll_ms = 0u;
@@ -421,6 +424,7 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         return;
     }
     rt->opengate_60p_requested = false;
+    rt->opengate_60p_reapply_pending = false;
     rt->opengate_60p_movie_ready_since_ms = 0u;
     rt->opengate_60p_retry_after_ms = 0u;
     ui_sync_camera_movie_spec(rt);
