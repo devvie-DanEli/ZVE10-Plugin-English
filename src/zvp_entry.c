@@ -3153,6 +3153,7 @@ static void runtime_step_opengate_60p(uint64_t now)
 {
     const zvp_opengate_mode_t mode60 = ZVP_OPENGATE_MODE_OG32_60P;
     if (!g_rt.opengate_60p_requested && g_rt.opengate.mode != mode60) {
+        g_rt.opengate_60p_reapply_pending = false;
         return;
     }
     if (g_rt.opengate_60p_last_poll_ms != 0u &&
@@ -3170,6 +3171,9 @@ static void runtime_step_opengate_60p(uint64_t now)
     zvp_bridge_read_shoot_state(&ss);
     if (!ss.valid) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        if (g_rt.opengate_60p_requested) {
+            g_rt.opengate_60p_reapply_pending = true;
+        }
         if (g_rt.opengate.mode == mode60) {
             int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
             zvp_logf("[opengate60] camera state unknown; suspend to stock rc=%d", rc);
@@ -3203,6 +3207,7 @@ static void runtime_step_opengate_60p(uint64_t now)
     if (!ss.movie_mode) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
         g_rt.opengate_60p_retry_after_ms = 0u;
+        g_rt.opengate_60p_reapply_pending = false;
         if (g_rt.opengate.mode == mode60) {
             int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
             zvp_logf("[opengate60] Photo-mode suspend rc=%d", rc);
@@ -3218,10 +3223,17 @@ static void runtime_step_opengate_60p(uint64_t now)
     if (ss.recording || ss.playback || ss.camera_menu ||
         g_rt.input.menu_visible || g_rt.input.lut_drawer_open) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
+        if (g_rt.opengate_60p_requested && g_rt.opengate.mode == mode60) {
+            if (!g_rt.opengate_60p_reapply_pending) {
+                zvp_logf("[opengate60] camera entered recording/playback/menu; readout recheck queued for Video standby");
+            }
+            g_rt.opengate_60p_reapply_pending = true;
+        }
         return;
     }
 
     if (!g_rt.opengate_60p_requested) {
+        g_rt.opengate_60p_reapply_pending = false;
         if (g_rt.opengate.mode == mode60) {
             int rc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
             if (rc == 0 && g_rt.hires_trial_armed) {
@@ -3232,7 +3244,7 @@ static void runtime_step_opengate_60p(uint64_t now)
         return;
     }
 
-    if (g_rt.opengate.mode == mode60) {
+    if (g_rt.opengate.mode == mode60 && !g_rt.opengate_60p_reapply_pending) {
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
         g_rt.opengate_60p_retry_after_ms = 0u;
         return;
@@ -3253,14 +3265,18 @@ static void runtime_step_opengate_60p(uint64_t now)
         return;
     }
 
-    /* Persist a one-boot crash fuse before touching the readout path. */
+    /* Persist a one-boot crash fuse before touching/reasserting the readout path. */
+    bool reapplying = g_rt.opengate_60p_reapply_pending;
     zvp_runtime_arm_hires_trial(now);
     int rc = zvp_opengate_set_mode(&g_rt.opengate, mode60);
     if (rc == 0) {
         g_rt.movie_sync_rc = zvp_bridge_sync_movie_rec_preset(ZVP_MOVIE_SPEC_KEEP_CURRENT);
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
         g_rt.opengate_60p_retry_after_ms = 0u;
-        zvp_logf("[opengate60] activated after stable Video standby");
+        g_rt.opengate_60p_reapply_pending = false;
+        zvp_logf(reapplying
+                     ? "[opengate60] readout patch re-applied after Playback/Live View transition"
+                     : "[opengate60] activated after stable Video standby");
     } else {
         zvp_runtime_clear_hires_trial("opengate60_apply_failed");
         g_rt.opengate_60p_movie_ready_since_ms = 0u;
