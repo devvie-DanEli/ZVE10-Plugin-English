@@ -286,7 +286,9 @@ bool zvp_opengate_should_rewrite_tkhd_dar(zvp_opengate_mode_t mode,
     if (bypassed) {
         return false;
     }
-    if (mode != ZVP_OPENGATE_MODE_OG32_24P && mode != ZVP_OPENGATE_MODE_OG32_30P) {
+    if (mode != ZVP_OPENGATE_MODE_OG32_24P &&
+        mode != ZVP_OPENGATE_MODE_OG32_30P &&
+        mode != ZVP_OPENGATE_MODE_OG32_60P) {
         return false;
     }
     if (ver != 0u && ver != 1u) {
