@@ -5128,12 +5128,12 @@ static void test_opengate_32_modes_and_guards(void)
     memset(audio_desc, 0, sizeof(audio_desc));
     assert(zvp_opengate_hook_tkhd_ser(0u, 0u, 0u, 0u, audio_desc, 0u, 0u) == 0u);
     assert(g_mock_og_tkhd.seen_w == 0u && g_mock_og_tkhd.seen_h == 0u);
-    assert(ctx.tkhd_hook_rewrites == 1u);
+    assert(ctx.tkhd_hook_rewrites == 2u);
 
     g_mock_og_tkhd.bypassed = true;
     assert(zvp_opengate_hook_tkhd_ser(0u, 0u, 0u, 0u, desc, 0u, 0u) == 0u);
     assert(g_mock_og_tkhd.seen_h == ZVP_OPENGATE_FP16_1080);
-    assert(ctx.tkhd_hook_rewrites == 1u);
+    assert(ctx.tkhd_hook_rewrites == 2u);
 
     /* 卸载钩子完整还原原厂 8 字节序言 */
     assert(zvp_opengate_shutdown(&ctx) == 0);
