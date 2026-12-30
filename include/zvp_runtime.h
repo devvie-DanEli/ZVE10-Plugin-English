@@ -490,6 +490,8 @@ typedef struct zvp_runtime {
     uint64_t opengate_60p_last_poll_ms;
     uint64_t opengate_60p_movie_ready_since_ms;
     uint64_t opengate_60p_retry_after_ms;
+    /* Playback/menu transitions can reset av-cam readout bytes while the preference stays enabled. */
+    bool opengate_60p_reapply_pending;
     bool movie_boot_recovery_pending;
     uint64_t movie_boot_recovery_retry_after_ms;
     int32_t movie_sync_rc;
